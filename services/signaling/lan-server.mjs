@@ -11,6 +11,7 @@ const webRoot = new URL('../../apps/phone-web/', import.meta.url);
 const pages = new Map([
   ['/', ['viewer.html', 'text/html; charset=utf-8']],
   ['/viewer.js', ['viewer.js', 'text/javascript; charset=utf-8']],
+  ['/input.js', ['input.js', 'text/javascript; charset=utf-8']],
   ['/viewer.css', ['viewer.css', 'text/css; charset=utf-8']]
 ]);
 const headers = {

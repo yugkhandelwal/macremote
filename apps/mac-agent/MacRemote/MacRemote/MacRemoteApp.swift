@@ -26,7 +26,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         title.frame = NSRect(x: 24, y: 240, width: 420, height: 36)
         content.addSubview(title)
 
-        let subtitle = NSTextField(labelWithString: "Phase 1 · View your Mac over Wi-Fi")
+        let subtitle = NSTextField(labelWithString: "Phase 2 · Use your Mac from your phone")
         subtitle.frame = NSRect(x: 24, y: 215, width: 420, height: 24)
         content.addSubview(subtitle)
 
@@ -60,7 +60,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         shareButton.frame = NSRect(x: 24, y: 138, width: 376, height: 36)
         content.addSubview(shareButton)
 
-        let note = NSTextField(labelWithString: "View only. Phones can't control this Mac.")
+        let note = NSTextField(labelWithString: "A phone can control this Mac only if you allow it.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.frame = NSRect(x: 220, y: 21, width: 260, height: 20)
@@ -90,7 +90,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
             startWebRTCDemo()
         }
         if ProcessInfo.processInfo.environment["MACREMOTE_SHARE_TEST"] == "1" {
-            share.start(source: SyntheticSource(), needsApproval: false)
+            share.start(source: SyntheticSource(), testMode: true)
         }
     }
 
@@ -106,19 +106,24 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
             self?.qrView.image = link.flatMap(Self.qrCode)
         }
         share.approve = { [weak self] address in
-            guard let window = self?.window else { return false }
+            guard let window = self?.window else { return .denied }
             let alert = NSAlert()
-            alert.messageText = "Let a phone view your screen?"
-            alert.informativeText = "The device at \(address) will see everything on your main display until you stop sharing."
+            alert.messageText = "Let a phone use this Mac?"
+            alert.informativeText = "The device at \(address) will see everything on your main display until you stop sharing. With control, it can also click and type as you."
             alert.addButton(withTitle: "Don't Allow")
-            alert.addButton(withTitle: "Allow")
+            alert.addButton(withTitle: "View Only")
+            alert.addButton(withTitle: "Allow Control")
             NSApplication.shared.requestUserAttention(.criticalRequest)
             let timeout = Task { @MainActor in
                 try await Task.sleep(for: .seconds(60))
                 window.endSheet(alert.window, returnCode: .alertFirstButtonReturn)
             }
             defer { timeout.cancel() }
-            return await alert.beginSheetModal(for: window) == .alertSecondButtonReturn
+            switch await alert.beginSheetModal(for: window) {
+            case .alertSecondButtonReturn: return .view
+            case .alertThirdButtonReturn: return .control
+            default: return .denied
+            }
         }
     }
 
@@ -135,7 +140,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         if share.isRunning {
             share.stop()
         } else {
-            share.start(source: ScreenSource(), needsApproval: true)
+            share.start(source: ScreenSource(), testMode: false)
         }
     }
 

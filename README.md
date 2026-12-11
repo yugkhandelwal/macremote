@@ -1,6 +1,6 @@
 # MacRemote
 
-Personal Mac remote-control app, with Phase 1 complete: the owner views the live Mac screen on an iPhone over home Wi-Fi. Control comes in Phase 2. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+Personal Mac remote-control app, in Phase 2: the owner views the live Mac screen on an iPhone over home Wi-Fi and can control it once approved on the Mac. See `docs/phase-2-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
 
 ## Layout
 
@@ -18,7 +18,7 @@ Personal Mac remote-control app, with Phase 1 complete: the owner views the live
 
 ## Mac app
 
-Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. **Check H.264 Encoder** encodes one synthetic frame without saving it. **Start Screen Sharing** shows your live screen to one phone you approve; see `docs/phase-1-status.md`. **Test Pattern Demo** sends synthetic colors over local Wi-Fi when the temporary demo server is running; see `tools/webrtc-spike/README.md`. Permission grants are performed by macOS. The app never accepts remote input.
+Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. **Check H.264 Encoder** encodes one synthetic frame without saving it. **Start Screen Sharing** shows your live screen to one phone you approve; see `docs/phase-1-status.md`. **Test Pattern Demo** sends synthetic colors over local Wi-Fi when the temporary demo server is running; see `tools/webrtc-spike/README.md`. Permission grants are performed by macOS. Remote input runs only for a phone you choose **Allow Control** for.
 
 Command-line build:
 

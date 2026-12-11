@@ -22,4 +22,6 @@ Phone browser ↔ signaling service; phone ↔ WebRTC peer; Mac agent ↔ macOS 
 
 The Phase 1 Wi-Fi server (`lan-server.mjs`) listens on the local network over plain HTTP, guarded by a per-run link token and owner approval of each viewer. Someone able to intercept home Wi-Fi traffic could read the token or substitute a viewer, so it is for a trusted network only and must not be port-forwarded.
 
+From Phase 2 an approved phone can click and type as the owner. Control needs a separate **Allow Control** choice and the macOS Accessibility grant. Input exists only for the live connection and is released when it ends, and messages are size- and rate-limited. Anyone who gets control can do anything the signed-in user can, so approve only your own phone.
+
 Phase 0 WebSocket framing is a local experiment, not a hardened production transport. No screen, input, clipboard, or file messages are accepted by it.

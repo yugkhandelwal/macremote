@@ -14,6 +14,7 @@
 		A00100000000000000000007 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A00900000000000000000002 /* WebRTC */; };
 		A00100000000000000000008 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000008 /* FrameSource.swift */; };
 		A00100000000000000000009 /* ShareController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000009 /* ShareController.swift */; };
+		A00100000000000000000010 /* InputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000010 /* InputController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -24,6 +25,7 @@
 		A00200000000000000000006 /* LanSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LanSender.swift; path = ../../../../tools/webrtc-spike/Sources/MacRemoteWebRTCSpike/LanSender.swift; sourceTree = "<group>"; };
 		A00200000000000000000008 /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
 		A00200000000000000000009 /* ShareController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareController.swift; sourceTree = "<group>"; };
+		A00200000000000000000010 /* InputController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -53,6 +55,7 @@
 				A00200000000000000000003 /* CapabilityProbe.swift */,
 				A00200000000000000000005 /* VideoEncodeProbe.swift */,
 				A00200000000000000000009 /* ShareController.swift */,
+				A00200000000000000000010 /* InputController.swift */,
 				A00200000000000000000008 /* FrameSource.swift */,
 				A00200000000000000000006 /* LanSender.swift */,
 			);
@@ -144,6 +147,7 @@
 				A00100000000000000000003 /* CapabilityProbe.swift in Sources */,
 				A00100000000000000000005 /* VideoEncodeProbe.swift in Sources */,
 				A00100000000000000000009 /* ShareController.swift in Sources */,
+				A00100000000000000000010 /* InputController.swift in Sources */,
 				A00100000000000000000008 /* FrameSource.swift in Sources */,
 				A00100000000000000000006 /* LanSender.swift in Sources */,
 			);

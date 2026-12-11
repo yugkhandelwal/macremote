@@ -1,3 +1,5 @@
+import { createControls } from '/input.js';
+
 const token = location.hash.slice(1);
 const video = document.querySelector('#video');
 const panel = document.querySelector('#panel');
@@ -8,6 +10,14 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const viewerId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
 let peer = null;
+let viewOnly = false;
+const controls = createControls({
+  video,
+  toolbar: document.querySelector('#toolbar'),
+  keyboardInput: document.querySelector('#keyboard-input'),
+  modeButton: document.querySelector('#mode'),
+  onMode: control => { viewOnly = !control; }
+});
 let offerId = null;
 
 class Stop extends Error {}
@@ -41,7 +51,9 @@ async function connectOnce() {
   show('Connecting…');
   const offer = await getOffer();
   offerId = offer.id;
+  viewOnly = false;
   const current = peer = new RTCPeerConnection({ iceServers: [] });
+  current.ondatachannel = ({ channel }) => controls.attach(channel);
   current.ontrack = ({ track, receiver }) => {
     if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
     video.srcObject = new MediaStream([track]);
@@ -98,7 +110,7 @@ async function watch(current) {
         bufferMs: perFrame('jitterBufferDelay', 'jitterBufferEmittedCount'),
         decodeMs: perFrame('totalDecodeTime', 'framesDecoded')
       };
-      statsLine.textContent = `${stats.width} × ${stats.height} · ${stats.fps} fps · ${(stats.kbps / 1000).toFixed(1)} Mbps`;
+      statsLine.textContent = `${viewOnly ? 'View only · ' : ''}${stats.width} × ${stats.height} · ${stats.fps} fps · ${(stats.kbps / 1000).toFixed(1)} Mbps`;
       if (second % 5 === 0) api('POST', '/api/stats', stats).catch(() => {});
     }
     last = inbound;
@@ -123,6 +135,7 @@ button.addEventListener('click', async () => {
       }
       show('Can\'t reach your Mac. Trying again…');
     } finally {
+      controls.detach();
       peer?.close();
       peer = null;
     }

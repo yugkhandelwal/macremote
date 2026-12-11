@@ -1,5 +1,39 @@
 import AppKit
+import ApplicationServices
 import WebRTC
+
+/// Receives the phone's input messages. Exists for one connection.
+private final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: InputController?
+    private var mode: Data?
+
+    var input: InputController? { lock.withLock { current } }
+
+    func setMode(control: InputController?) {
+        let message = #"{"t":"mode","control":\#(control != nil)}"#
+        lock.withLock {
+            current = control
+            mode = Data(message.utf8)
+        }
+    }
+
+    func dataChannelDidChangeState(_ channel: RTCDataChannel) {
+        switch channel.readyState {
+        case .open:
+            if let mode = lock.withLock({ mode }) { channel.sendData(RTCDataBuffer(data: mode, isBinary: false)) }
+        case .closing, .closed:
+            input?.stop()
+        default:
+            break
+        }
+    }
+
+    func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary else { return }
+        input?.handle(buffer.data)
+    }
+}
 
 /// Shares one video source with one approved viewer at a time over the local network.
 @MainActor
@@ -9,18 +43,20 @@ final class ShareController {
         init(_ message: String) { errorDescription = message }
     }
 
-    private struct Info: Decodable { let token: String; let urls: [String] }
+        private struct Info: Decodable { let token: String; let urls: [String] }
     private struct OfferID: Decodable { let id: String }
     private struct Answer: Decodable { let sdp: String; let viewerId: String; let address: String }
+
+    enum Access { case denied, view, control }
 
     var onStatus: (String) -> Void = { _ in }
     var onLink: (String?) -> Void = { _ in }
     var onRunningChange: (Bool) -> Void = { _ in }
-    /// Asks the Mac's owner whether the viewer at this address may watch.
-    var approve: (String) async -> Bool = { _ in false }
+    /// Asks the Mac's owner whether the viewer at this address may watch or control.
+    var approve: (String) async -> Access = { _ in .denied }
 
     private var task: Task<Void, Never>?
-    private var approvedViewers: Set<String> = []
+    private var approvedViewers: [String: Access] = [:]
     private var lastCPU = (time: Date(), seconds: 0.0)
     private let factory = RTCPeerConnectionFactory()
     private let base: URL = {
@@ -30,12 +66,13 @@ final class ShareController {
 
     var isRunning: Bool { task != nil }
 
-    func start(source: FrameSource, needsApproval: Bool) {
+    /// In test mode no approval is asked and input is only logged, never posted.
+    func start(source: FrameSource, testMode: Bool) {
         guard task == nil else { return }
         onRunningChange(true)
         task = Task {
             var message = "Sharing stopped"
-            do { try await run(source: source, needsApproval: needsApproval) }
+            do { try await run(source: source, testMode: testMode) }
             catch is CancellationError {}
             catch let error as URLError where error.code == .cancelled {}
             catch let error as URLError where error.code == .cannotConnectToHost {
@@ -52,10 +89,10 @@ final class ShareController {
 
     func stop() { task?.cancel() }
 
-    private func run(source: FrameSource, needsApproval: Bool) async throws {
+    private func run(source: FrameSource, testMode: Bool) async throws {
         onStatus("Starting…")
         let info: Info = try decode(await call("GET", "/mac/info"))
-        approvedViewers = []
+        approvedViewers = [:]
         let videoSource = factory.videoSource(forScreenCast: true)
         let capturer = RTCVideoCapturer(delegate: videoSource)
         let track = factory.videoTrack(with: videoSource, trackId: "screen")
@@ -83,7 +120,7 @@ final class ShareController {
             onLink(info.urls.first.map { "\($0)/#\(info.token)" })
             while true {
                 try Task.checkCancellation()
-                try await serveViewer(track: track, needsApproval: needsApproval)
+                try await serveViewer(track: track, testMode: testMode)
             }
         } catch { failure = error }
         heartbeat.cancel()
@@ -95,7 +132,7 @@ final class ShareController {
         if let failure { throw failure }
     }
 
-    private func serveViewer(track: RTCVideoTrack, needsApproval: Bool) async throws {
+    private func serveViewer(track: RTCVideoTrack, testMode: Bool) async throws {
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -103,7 +140,18 @@ final class ShareController {
               let sender = peer.add(track, streamIds: ["macremote"]) else {
             throw Failure("Could not create the video connection")
         }
-        defer { peer.close() }
+        let channelConfiguration = RTCDataChannelConfiguration()
+        channelConfiguration.isOrdered = true
+        guard let channel = peer.dataChannel(forLabel: "input", configuration: channelConfiguration) else {
+            throw Failure("Could not create the control channel")
+        }
+        let link = InputLink()
+        channel.delegate = link
+        defer {
+            link.input?.stop()
+            channel.close()
+            peer.close()
+        }
         let parameters = sender.parameters
         parameters.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
         for encoding in parameters.encodings {
@@ -129,15 +177,22 @@ final class ShareController {
         }
         guard let answer = received else { return }
 
-        var allowed = !needsApproval || approvedViewers.contains(answer.viewerId)
-        if !allowed {
-            onStatus("A phone is asking to view your screen")
-            allowed = await approve(answer.address)
+        var access = testMode ? .control : approvedViewers[answer.viewerId] ?? .denied
+        if access == .denied {
+            onStatus("A phone is asking to use your Mac")
+            access = await approve(answer.address)
         }
         try Task.checkCancellation()
-        _ = try await call("POST", "/mac/decision", ["id": id, "state": allowed ? "accepted" : "denied"])
-        guard allowed else { return }
-        approvedViewers.insert(answer.viewerId)
+        _ = try await call("POST", "/mac/decision", ["id": id, "state": access == .denied ? "denied" : "accepted"])
+        guard access != .denied else { return }
+        approvedViewers[answer.viewerId] = access
+        if access == .control && !testMode && !AXIsProcessTrusted() {
+            _ = CapabilityProbe.checkAccessibility()
+            approvedViewers[answer.viewerId] = nil
+            access = .view
+            onStatus("View only: allow MacRemote in Accessibility settings, then reconnect")
+        }
+        link.setMode(control: access == .control ? InputController(dryRun: testMode) : nil)
 
         try await peer.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
         onStatus("Connecting to your phone…")
