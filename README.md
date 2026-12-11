@@ -58,4 +58,4 @@ The H.264 probe encodes one synthetic frame; this restricted automation environm
 
 ## Status
 
-See `docs/phase-0-status.md`. Phase 0 remains open until capture/encode/native WebRTC playback is demonstrated on the owner's real phone and a fresh clone builds. Later phases add authenticated pairing, internet access, input, files, and clipboard.
+See `docs/phase-0-status.md`. A fresh GitHub clone builds and passes the local Node checks. Phase 0 remains open until capture/encode/native WebRTC playback is demonstrated on the owner's real phone. Later phases add authenticated pairing, internet access, input, files, and clipboard.
