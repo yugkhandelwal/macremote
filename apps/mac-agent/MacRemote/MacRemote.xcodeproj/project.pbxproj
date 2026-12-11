@@ -8,12 +8,14 @@
 /* Begin PBXBuildFile section */
 		A00100000000000000000001 /* MacRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000001 /* MacRemoteApp.swift */; };
 		A00100000000000000000003 /* CapabilityProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000003 /* CapabilityProbe.swift */; };
+		A00100000000000000000005 /* VideoEncodeProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000005 /* VideoEncodeProbe.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A00200000000000000000001 /* MacRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRemoteApp.swift; sourceTree = "<group>"; };
 		A00200000000000000000003 /* CapabilityProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityProbe.swift; sourceTree = "<group>"; };
 		A00200000000000000000004 /* MacRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00200000000000000000005 /* VideoEncodeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEncodeProbe.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -22,7 +24,7 @@
 
 /* Begin PBXGroup section */
 		A00400000000000000000001 = {isa = PBXGroup; children = (A00400000000000000000002 /* MacRemote */, A00400000000000000000003 /* Products */); sourceTree = "<group>"; };
-		A00400000000000000000002 /* MacRemote */ = {isa = PBXGroup; children = (A00200000000000000000001 /* MacRemoteApp.swift */, A00200000000000000000003 /* CapabilityProbe.swift */); path = MacRemote; sourceTree = "<group>"; };
+		A00400000000000000000002 /* MacRemote */ = {isa = PBXGroup; children = (A00200000000000000000001 /* MacRemoteApp.swift */, A00200000000000000000003 /* CapabilityProbe.swift */, A00200000000000000000005 /* VideoEncodeProbe.swift */); path = MacRemote; sourceTree = "<group>"; };
 		A00400000000000000000003 /* Products */ = {isa = PBXGroup; children = (A00200000000000000000004 /* MacRemote.app */); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
@@ -39,7 +41,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A00300000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00100000000000000000001 /* MacRemoteApp.swift in Sources */, A00100000000000000000003 /* CapabilityProbe.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		A00300000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00100000000000000000001 /* MacRemoteApp.swift in Sources */, A00100000000000000000003 /* CapabilityProbe.swift in Sources */, A00100000000000000000005 /* VideoEncodeProbe.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */

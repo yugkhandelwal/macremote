@@ -8,9 +8,9 @@
 | GitHub | Passed | One private repo at `yugkhandelwal/macremote`; both pushed Linux workflows succeeded. Main rules prevent deletion and force pushes; dependency alerts and automated fixes enabled. |
 | Fresh clone | Passed for build/tests | Cloned from GitHub, built the Xcode app, and passed both Node suites. GUI launch still needs a normal desktop run. |
 | Native WebRTC dependency | Partial pass | Pinned 159.0.0 XCFramework built; an executable instantiated the peer factory. No media track or phone playback yet. |
-| VideoToolbox H.264 | Blocked in automation runtime | Synthetic frame buffer created; `VTCompressionSessionCreate` returned `-12903`. Run the probe in normal Terminal and record output. |
-| ScreenCaptureKit single frame | Compiles, runtime not yet tested | Open the Mac app and choose **Check Screen Capture**; grant macOS permission if prompted. Record dimensions or error without saving screen content. |
-| Accessibility | Compiles, runtime not yet tested | In the running Mac app, choose **Check Accessibility**, then **Test Pointer Event** after permission is granted. The event probe moves one pixel and restores the pointer; no remote input is accepted. |
+| VideoToolbox H.264 | Command check failed; app check pending | Synthetic frame buffer created; `VTCompressionSessionCreate` returned `-12903` on an earlier command run and `-12908` on this run. `-12908` is `kVTCouldNotFindVideoEncoderErr`. An in-app **Check H.264 Encoder** button now compiles, but its result could not be read from the GUI automation session. |
+| ScreenCaptureKit single frame | Passed | The Mac app's **Check Screen Capture** button reported a 1512 × 982 frame. No screen image was saved. |
+| Accessibility and local CGEvent | Passed at app level | **Check Accessibility** reported permission granted; **Test Pointer Event** reported a one-pixel move and restoration. Actual pointer movement was not independently measured. No remote input is accepted. |
 | iPhone Safari/Chrome | Pending | Owner confirmed iPhone 13 Pro Max with current iOS; exact versions and real phone WebRTC result remain to be recorded. A phone-accessible HTTPS origin is likely needed for secure-context browser APIs; do not expose the unauthenticated Phase 0 signaling service. |
 
 These results establish the repository and build foundation. They do **not** close the Phase 0 media feasibility gate.

@@ -18,7 +18,7 @@ Phase 0 foundation for a personal Mac remote-control app. This is one Git reposi
 
 ## Mac app
 
-Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. Permission grants are performed by macOS. It does not transmit the screen or accept remote input.
+Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. **Check H.264 Encoder** encodes one synthetic frame without saving it. Permission grants are performed by macOS. It does not transmit the screen or accept remote input.
 
 Command-line build:
 
@@ -54,7 +54,7 @@ sh tools/run-h264-probe.sh
 sh tools/webrtc-spike/run.sh
 ```
 
-The H.264 probe encodes one synthetic frame; this restricted automation environment returns VideoToolbox error `-12903`, so run it in a normal local Terminal to verify the host encoder. The pinned WebRTC package builds and creates a native peer factory on this Mac. Neither probe streams to the phone yet.
+The H.264 probe encodes one synthetic frame; this restricted command environment returned VideoToolbox errors `-12903` and `-12908` on separate runs. The in-app encoder button offers a second way to check the encoder in the Xcode-run process. The pinned WebRTC package builds and creates a native peer factory on this Mac. Neither probe streams to the phone yet.
 
 ## Status
 

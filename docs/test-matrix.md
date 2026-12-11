@@ -9,7 +9,7 @@
 | Initial app deployment target | macOS 15.0 | Chosen for ScreenCaptureKit sample baseline; validate on actual oldest supported Mac |
 | Phone model / OS | iPhone 13 Pro Max; latest iOS per owner | Exact version to capture during device test |
 | Phone browser / version | Safari and Chrome on iPhone; versions pending | Browsers confirmed by owner; test Safari first, then Chrome |
-| Mac display count/resolution | Pending manual check | Required for capture measurements |
+| Mac display count/resolution | First captured display: 1512 × 982; total count pending | ScreenCaptureKit button result on this Mac |
 | Local Wi-Fi | Pending device test | Required for playback gate |
 | Mobile data / restrictive network | Later phases | Not Phase 0 |
 

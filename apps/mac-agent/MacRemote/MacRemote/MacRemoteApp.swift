@@ -40,6 +40,10 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         pointer.frame = NSRect(x: 24, y: 52, width: 180, height: 32)
         content.addSubview(pointer)
 
+        let encoder = NSButton(title: "Check H.264 Encoder", target: self, action: #selector(checkEncoder))
+        encoder.frame = NSRect(x: 220, y: 52, width: 180, height: 32)
+        content.addSubview(encoder)
+
         let note = NSTextField(labelWithString: "This build does not stream your screen or accept remote input.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
@@ -81,5 +85,19 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         status.stringValue = CapabilityProbe.testPointerMove()
             ? "Sent a 1-pixel pointer move and restored its position"
             : "Accessibility permission needed before pointer test"
+    }
+
+    @objc private func checkEncoder() {
+        status.stringValue = "Checking H.264 encoder…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result: String
+            do {
+                let bytes = try VideoEncodeProbe.encodeSyntheticFrame()
+                result = "Encoded one 640 × 360 H.264 frame: \(bytes) bytes"
+            } catch {
+                result = "Encoder unavailable: \(error.localizedDescription)"
+            }
+            DispatchQueue.main.async { self?.status.stringValue = result }
+        }
     }
 }
