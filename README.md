@@ -1,6 +1,6 @@
 # MacRemote
 
-Phase 0 foundation for a personal Mac remote-control app. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+Personal Mac remote-control app, with Phase 1 complete: the owner views the live Mac screen on an iPhone over home Wi-Fi. Control comes in Phase 2. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
 
 ## Layout
 
@@ -18,7 +18,7 @@ Phase 0 foundation for a personal Mac remote-control app. This is one Git reposi
 
 ## Mac app
 
-Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. **Check H.264 Encoder** encodes one synthetic frame without saving it. **Start WebRTC Demo** sends synthetic colors over local Wi-Fi when the temporary demo server is running; see `tools/webrtc-spike/README.md`. Permission grants are performed by macOS. The app does not transmit the screen or accept remote input.
+Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. **Check H.264 Encoder** encodes one synthetic frame without saving it. **Start Screen Sharing** shows your live screen to one phone you approve; see `docs/phase-1-status.md`. **Test Pattern Demo** sends synthetic colors over local Wi-Fi when the temporary demo server is running; see `tools/webrtc-spike/README.md`. Permission grants are performed by macOS. The app never accepts remote input.
 
 Command-line build:
 
@@ -54,8 +54,8 @@ sh tools/run-h264-probe.sh
 sh tools/webrtc-spike/run.sh
 ```
 
-The H.264 command probe returned VideoToolbox errors `-12903` and `-12908` in this restricted command environment. The Xcode app encoded one synthetic 640 × 360 frame of 763 bytes. Its pinned WebRTC package created a sender and encoded 417 synthetic frames in a 30-second iPhone Safari connection. Visible phone playback is still being verified.
+The H.264 command probe returned VideoToolbox errors `-12903` and `-12908` in this restricted command environment. The Xcode app encoded one synthetic 640 × 360 frame of 763 bytes. Its pinned WebRTC package created a sender and encoded 417 synthetic frames in a 30-second iPhone Safari connection. On 12 December 2026 the owner confirmed visible moving video on the iPhone (221 frames encoded in 30 seconds).
 
 ## Status
 
-See `docs/phase-0-status.md`. A fresh GitHub clone builds and passes the local Node checks. Phase 0 remains open until capture/encode/native WebRTC playback is demonstrated on the owner's real phone. Later phases add authenticated pairing, internet access, input, files, and clipboard.
+See `docs/phase-1-status.md` and `docs/phase-0-status.md`. A fresh GitHub clone builds and passes the local Node checks. Phase 0 remains open until captured screen frames play on the owner's real phone and latency and CPU are recorded. Later phases add authenticated pairing, internet access, input, files, and clipboard.

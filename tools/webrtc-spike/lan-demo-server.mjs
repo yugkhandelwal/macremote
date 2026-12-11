@@ -36,6 +36,12 @@ async function readBody(request) {
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, `http://${request.headers.host}`).pathname;
+  const remote = request.socket.remoteAddress ?? '';
+  if (!/^(::1|(::ffff:)?127\.)/.test(remote)) {
+    response.on('finish', () => {
+      process.stdout.write(`${new Date().toLocaleTimeString()} ${remote} ${request.method} ${path} ${response.statusCode}\n`);
+    });
+  }
   if (path === '/local-token' && request.method === 'GET') {
     const address = request.socket.remoteAddress;
     if (address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1') {
@@ -89,4 +95,3 @@ server.listen(port, '0.0.0.0', () => {
   }
   process.stdout.write(`Local service: http://127.0.0.1:${port}/?token=${token}\n`);
 });
-

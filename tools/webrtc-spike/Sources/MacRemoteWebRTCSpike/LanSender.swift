@@ -31,8 +31,10 @@ private func waitForCompletion(_ action: (@escaping (Error?) -> Void) -> Void) t
     if let error { throw error }
 }
 
+private let demoPort = ProcessInfo.processInfo.environment["MACREMOTE_DEMO_PORT"].flatMap(UInt16.init) ?? 8788
+
 private func request(_ method: String, _ path: String, token: String, body: [String: String]? = nil) throws -> (Int, Data) {
-    var url = URLComponents(string: "http://127.0.0.1:8788\(path)")!
+    var url = URLComponents(string: "http://127.0.0.1:\(demoPort)\(path)")!
     url.queryItems = [URLQueryItem(name: "token", value: token)]
     var request = URLRequest(url: url.url!)
     request.httpMethod = method
@@ -95,7 +97,7 @@ func runLanDemo() throws {
     } else {
         let semaphore = DispatchSemaphore(value: 0)
         var tokenData = Data()
-        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8788/local-token")!) { data, _, _ in
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:\(demoPort)/local-token")!) { data, _, _ in
             tokenData = data ?? Data()
             semaphore.signal()
         }.resume()

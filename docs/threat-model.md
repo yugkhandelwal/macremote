@@ -20,4 +20,6 @@ Phone browser ↔ signaling service; phone ↔ WebRTC peer; Mac agent ↔ macOS 
 | Secrets leak through source/CI/logs | Root ignore rules, no secrets in repo, masked CI secrets, logs without sensitive payloads. |
 | Public unauthenticated Phase 0 server | Bind to `127.0.0.1` only, refuse non-loopback host. Do not deploy it. |
 
+The Phase 1 Wi-Fi server (`lan-server.mjs`) listens on the local network over plain HTTP, guarded by a per-run link token and owner approval of each viewer. Someone able to intercept home Wi-Fi traffic could read the token or substitute a viewer, so it is for a trusted network only and must not be port-forwarded.
+
 Phase 0 WebSocket framing is a local experiment, not a hardened production transport. No screen, input, clipboard, or file messages are accepted by it.
