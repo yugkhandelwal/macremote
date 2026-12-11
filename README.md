@@ -47,6 +47,15 @@ npm test --prefix apps/phone-web
 git diff --check
 ```
 
+Optional feasibility probes:
+
+```sh
+sh tools/run-h264-probe.sh
+sh tools/webrtc-spike/run.sh
+```
+
+The H.264 probe encodes one synthetic frame; this restricted automation environment returns VideoToolbox error `-12903`, so run it in a normal local Terminal to verify the host encoder. The pinned WebRTC package builds and creates a native peer factory on this Mac. Neither probe streams to the phone yet.
+
 ## Status
 
 See `docs/phase-0-status.md`. Phase 0 remains open until capture/encode/native WebRTC playback is demonstrated on the owner's real phone and a fresh clone builds. Later phases add authenticated pairing, internet access, input, files, and clipboard.

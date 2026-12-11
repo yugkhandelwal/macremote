@@ -1,0 +1,15 @@
+# Foundation spike results — 11 December 2026
+
+| Check | Result | Evidence / next action |
+| --- | --- | --- |
+| Xcode project build | Passed | `xcodebuild` built the macOS app with `CODE_SIGNING_ALLOWED=NO`; generated `Info.plist` includes the screen capture usage description. GUI launch cannot be verified in this restricted automation session. |
+| Phone web scaffold | Passed | Node test serves the page and rejects an unknown path. |
+| Local signaling | Passed | Node test verifies `/health` and a WebSocket `hello`/`hello-ack` exchange. Server binds to loopback only. |
+| GitHub | Passed | One private repo at `yugkhandelwal/macremote`; initial push and Linux workflow succeeded. |
+| Native WebRTC dependency | Partial pass | Pinned 159.0.0 XCFramework built; an executable instantiated the peer factory. No media track or phone playback yet. |
+| VideoToolbox H.264 | Blocked in automation runtime | Synthetic frame buffer created; `VTCompressionSessionCreate` returned `-12903`. Run the probe in normal Terminal and record output. |
+| ScreenCaptureKit single frame | Compiles, runtime not yet tested | Open the Mac app and choose **Check Screen Capture**; grant macOS permission if prompted. Record dimensions or error without saving screen content. |
+| Accessibility | Compiles, runtime not yet tested | Open the Mac app and choose **Check Accessibility**; this only checks permission and does not inject input. |
+| iPhone Safari/Chrome | Pending | Owner confirmed iPhone 13 Pro Max with current iOS; exact versions and real phone WebRTC result remain to be recorded. |
+
+These results establish the repository and build foundation. They do **not** close the Phase 0 media feasibility gate.
