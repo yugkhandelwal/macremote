@@ -44,10 +44,14 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         encoder.frame = NSRect(x: 220, y: 52, width: 180, height: 32)
         content.addSubview(encoder)
 
+        let webRTC = NSButton(title: "Start WebRTC Demo", target: self, action: #selector(startWebRTCDemo))
+        webRTC.frame = NSRect(x: 24, y: 18, width: 180, height: 32)
+        content.addSubview(webRTC)
+
         let note = NSTextField(labelWithString: "This build does not stream your screen or accept remote input.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
-        note.frame = NSRect(x: 24, y: 17, width: 440, height: 20)
+        note.frame = NSRect(x: 220, y: 21, width: 250, height: 20)
         content.addSubview(note)
 
         window = NSWindow(
@@ -96,6 +100,20 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
                 result = "Encoded one 640 × 360 H.264 frame: \(bytes) bytes"
             } catch {
                 result = "Encoder unavailable: \(error.localizedDescription)"
+            }
+            DispatchQueue.main.async { self?.status.stringValue = result }
+        }
+    }
+
+    @objc private func startWebRTCDemo() {
+        status.stringValue = "Starting synthetic WebRTC demo…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result: String
+            do {
+                try runLanDemo()
+                result = "Synthetic WebRTC demo finished; check phone result"
+            } catch {
+                result = "WebRTC demo failed: \(error.localizedDescription)"
             }
             DispatchQueue.main.async { self?.status.stringValue = result }
         }

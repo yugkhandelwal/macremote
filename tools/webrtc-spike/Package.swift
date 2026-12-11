@@ -12,5 +12,6 @@ let package = Package(
             name: "MacRemoteWebRTCSpike",
             dependencies: [.product(name: "WebRTC", package: "WebRTC")]
         )
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )

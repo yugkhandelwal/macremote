@@ -10,7 +10,7 @@
 | Phone model / OS | iPhone 13 Pro Max; latest iOS per owner | Exact version to capture during device test |
 | Phone browser / version | Safari and Chrome on iPhone; versions pending | Browsers confirmed by owner; test Safari first, then Chrome |
 | Mac display count/resolution | First captured display: 1512 × 982; total count pending | ScreenCaptureKit button result on this Mac |
-| Local Wi-Fi | Pending device test | Required for playback gate |
+| Local Wi-Fi | Mac sender and iPhone Safari connected; sender encoded 417 frames and sent 994 packets | Visible playback and latency pending |
 | Mobile data / restrictive network | Later phases | Not Phase 0 |
 
 Record each spike's date, network, frame size, fps, bitrate, CPU, and visible result in `docs/spikes/` without storing personal screen images.

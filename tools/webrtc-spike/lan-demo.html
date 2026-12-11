@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MacRemote synthetic WebRTC test</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #10151e; color: #fff; font: 16px -apple-system, sans-serif; }
+    main { max-width: 720px; margin: auto; }
+    video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 12px; }
+    button { padding: 12px 18px; margin: 16px 0; font: inherit; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+  <script type="module" src="/demo.js"></script>
+</head>
+<body>
+  <main>
+    <h1>MacRemote video test</h1>
+    <p>This page receives a synthetic color pattern from the Mac. It does not view or control the desktop.</p>
+    <video id="video" autoplay playsinline muted></video>
+    <button id="connect">Connect</button>
+    <pre id="status">Ready</pre>
+  </main>
+</body>
+</html>

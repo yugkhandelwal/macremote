@@ -11,13 +11,14 @@
 - The shared Xcode project was opened and the MacRemote status window launched successfully on this Mac.
 - ScreenCaptureKit captured one 1512 × 982 frame. Accessibility permission was granted, and the explicit one-pixel CGEvent probe reported success.
 - GitHub main branch rules prevent deletion and force pushes; dependency alerts and automated security fixes were enabled.
-- Pinned `stasel/WebRTC` 159.0.0 resolves, builds, and creates a native peer factory in the isolated spike.
-- A synthetic VideoToolbox H.264 probe compiles, but command runs could not create a compression session (`-12903` and later `-12908`). An in-app encoder button has been added and builds, but its runtime result is not yet verified.
+- Pinned `stasel/WebRTC` 159.0.0 resolves and builds in both the isolated spike and the Xcode app.
+- The Xcode app's synthetic H.264 check encoded one 640 × 360 frame of 763 bytes. Restricted command runs could not create a VideoToolbox session (`-12903` and `-12908`).
+- A synthetic WebRTC sender in the Xcode app connected to iPhone Safari over local Wi-Fi. In a 30-second run it encoded 417 frames with VideoToolbox and sent 994 packets (905,368 video bytes). Phone playback is awaiting confirmation.
 
 ## Still required for Phase 0 exit
 
-- Run the new **Check H.264 Encoder** button in the Xcode app and record its result, then encode captured frames and record measurements.
-- Integrate the validated native WebRTC dependency into a video sender; show video on the owner's iPhone 13 Pro Max over local Wi-Fi and record latency/CPU.
+- Confirm visible video and decoded-frame counts on the owner's iPhone 13 Pro Max in Safari, then test Chrome. Record latency and Mac CPU use.
+- Encode captured frames with WebRTC after the synthetic video path is validated.
 - Record the exact iOS/browser versions and Mac display configuration in `docs/test-matrix.md`.
 - Confirm the account's GitHub Actions billing cap or usage alert so private-repo workflows remain within the ₹0 budget.
 
