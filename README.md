@@ -1,0 +1,52 @@
+# MacRemote
+
+Phase 0 foundation for a personal Mac remote-control app. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+
+## Layout
+
+- `apps/mac-agent/MacRemote/MacRemote.xcodeproj`: macOS AppKit app and native capability checks.
+- `apps/phone-web`: local phone viewer placeholder.
+- `services/signaling`: localhost-only WebSocket signaling experiment.
+- `packages/protocol`: version 0 experimental message contract.
+- `docs`: project plans, architecture, threat model, test matrix, decisions, and spike results.
+
+## Requirements
+
+- macOS 15 or later, Xcode 16 or later for the ScreenCaptureKit API path used here.
+- Node.js 26.3.0 for the local web and signaling scaffolds (see `.nvmrc`). No npm dependencies are required.
+- A real phone and browser for the WebRTC feasibility gate; their details still need to be recorded in `docs/test-matrix.md`.
+
+## Mac app
+
+Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. Permission grants are performed by macOS. It does not transmit the screen or inject input.
+
+Command-line build:
+
+```sh
+xcodebuild -project apps/mac-agent/MacRemote/MacRemote.xcodeproj \
+  -scheme MacRemote -destination 'platform=macOS' \
+  -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO build
+```
+
+## Local web and signaling
+
+From separate terminals at the repository root:
+
+```sh
+node services/signaling/server.mjs
+node apps/phone-web/server.mjs
+```
+
+Open `http://127.0.0.1:8080` on this Mac. `curl http://127.0.0.1:8787/health` checks the signaling service. Both servers bind to `127.0.0.1` by default; the phone cannot reach them yet. The signaling WebSocket has no pairing or authentication and **must not be exposed to a public network**.
+
+Run local checks:
+
+```sh
+npm test --prefix services/signaling
+npm test --prefix apps/phone-web
+git diff --check
+```
+
+## Status
+
+See `docs/phase-0-status.md`. Phase 0 remains open until capture/encode/native WebRTC playback is demonstrated on the owner's real phone and a fresh clone builds. Later phases add authenticated pairing, internet access, input, files, and clipboard.

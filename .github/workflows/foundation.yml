@@ -1,0 +1,28 @@
+name: Foundation checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.3.0'
+      - run: npm test --prefix services/signaling
+      - run: npm test --prefix apps/phone-web
+      - run: git diff --check HEAD^
+        if: github.event_name == 'pull_request'
+  mac-build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -project apps/mac-agent/MacRemote/MacRemote.xcodeproj -scheme MacRemote -destination 'platform=macOS' -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO build
