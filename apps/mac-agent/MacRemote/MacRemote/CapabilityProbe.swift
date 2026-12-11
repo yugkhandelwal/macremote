@@ -20,6 +20,17 @@ enum CapabilityProbe {
         return AXIsProcessTrustedWithOptions(options)
     }
 
+    static func testPointerMove() -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let current = CGEvent(source: nil)?.location ?? .zero
+        let nearby = CGPoint(x: current.x + 1, y: current.y)
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: nearby, mouseButton: .left)?
+            .post(tap: .cghidEventTap)
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: current, mouseButton: .left)?
+            .post(tap: .cghidEventTap)
+        return true
+    }
+
     static func captureSingleFrame() async throws -> (width: Int, height: Int) {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: true

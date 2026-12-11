@@ -18,7 +18,7 @@ Phase 0 foundation for a personal Mac remote-control app. This is one Git reposi
 
 ## Mac app
 
-Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. Permission grants are performed by macOS. It does not transmit the screen or inject input.
+Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. Permission grants are performed by macOS. It does not transmit the screen or accept remote input.
 
 Command-line build:
 

@@ -14,32 +14,36 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 220))
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 255))
         let title = NSTextField(labelWithString: "MacRemote")
         title.font = .boldSystemFont(ofSize: 28)
-        title.frame = NSRect(x: 24, y: 160, width: 420, height: 36)
+        title.frame = NSRect(x: 24, y: 195, width: 420, height: 36)
         content.addSubview(title)
 
         let subtitle = NSTextField(labelWithString: "Phase 0 · Mac agent foundation")
-        subtitle.frame = NSRect(x: 24, y: 135, width: 420, height: 24)
+        subtitle.frame = NSRect(x: 24, y: 170, width: 420, height: 24)
         content.addSubview(subtitle)
 
         status.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        status.frame = NSRect(x: 24, y: 100, width: 430, height: 24)
+        status.frame = NSRect(x: 24, y: 135, width: 430, height: 24)
         content.addSubview(status)
 
         let capture = NSButton(title: "Check Screen Capture", target: self, action: #selector(checkCapture))
-        capture.frame = NSRect(x: 24, y: 58, width: 180, height: 32)
+        capture.frame = NSRect(x: 24, y: 93, width: 180, height: 32)
         content.addSubview(capture)
 
         let accessibility = NSButton(title: "Check Accessibility", target: self, action: #selector(checkAccessibility))
-        accessibility.frame = NSRect(x: 220, y: 58, width: 180, height: 32)
+        accessibility.frame = NSRect(x: 220, y: 93, width: 180, height: 32)
         content.addSubview(accessibility)
+
+        let pointer = NSButton(title: "Test Pointer Event", target: self, action: #selector(testPointer))
+        pointer.frame = NSRect(x: 24, y: 52, width: 180, height: 32)
+        content.addSubview(pointer)
 
         let note = NSTextField(labelWithString: "This build does not stream your screen or accept remote input.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
-        note.frame = NSRect(x: 24, y: 20, width: 440, height: 20)
+        note.frame = NSRect(x: 24, y: 17, width: 440, height: 20)
         content.addSubview(note)
 
         window = NSWindow(
@@ -71,5 +75,11 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         status.stringValue = CapabilityProbe.checkAccessibility()
             ? "Accessibility permission granted"
             : "Accessibility permission needed in System Settings"
+    }
+
+    @objc private func testPointer() {
+        status.stringValue = CapabilityProbe.testPointerMove()
+            ? "Sent a 1-pixel pointer move and restored its position"
+            : "Accessibility permission needed before pointer test"
     }
 }
