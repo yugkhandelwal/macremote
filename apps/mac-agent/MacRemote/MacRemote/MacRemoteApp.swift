@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import ScreenCaptureKit
 import SwiftUI
 
@@ -24,6 +25,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     private var setupWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var observer: Task<Void, Never>?
+    private let banner = SessionBanner()
 
     static func main() {
         let app = NSApplication.shared
@@ -43,7 +45,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
         buildMainMenu()
         model = AppModel()
-        model.approvePairing = { [weak self] name in await self?.askToPair(name) }
+        model.approvePairing = { [weak self] name, code in await self?.askToPair(name, code: code) }
         // First run shows only the setup assistant; the main window and menu bar item follow when it's done.
         if model.settings.finishedSetup {
             installMenuBar()
@@ -213,13 +215,20 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
 
     // MARK: Questions for the owner
 
-    private func askToPair(_ name: String) async -> Bool? {
+    private func askToPair(_ name: String, code: String) async -> Bool? {
         // During setup the question belongs on the setup window; otherwise on the main window.
         if setupWindow?.isVisible != true { showMain() }
         guard let window = setupWindow?.isVisible == true ? setupWindow : mainWindow else { return nil }
         let alert = NSAlert()
+        let spaced = "\(code.prefix(3)) \(code.suffix(3))"
         alert.messageText = "Pair “\(name)” with this Mac?"
-        alert.informativeText = "A paired phone can connect from anywhere while remote access is on and see your screen. With control, it can also click, type and use files in shared folders. You can remove it at any time."
+        alert.informativeText = "Check that your phone shows the same code. If it doesn't, or you didn't just scan the pairing code, click Don't Pair.\n\nA paired phone can connect from anywhere while remote access is on and see your screen. With control, it can also click, type and use files in shared folders. You can remove it at any time."
+        let codeLabel = NSTextField(labelWithString: spaced)
+        codeLabel.font = .monospacedDigitSystemFont(ofSize: 34, weight: .semibold)
+        codeLabel.alignment = .center
+        codeLabel.setAccessibilityLabel("Pairing code \(code.map(String.init).joined(separator: " "))")
+        codeLabel.frame = NSRect(x: 0, y: 0, width: 260, height: 44)
+        alert.accessoryView = codeLabel
         alert.addButton(withTitle: "Allow Control")
         alert.addButton(withTitle: "View Only")
         alert.addButton(withTitle: "Don't Pair")
@@ -312,7 +321,20 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     } onChange: { continuation.resume() }
                 }
                 self?.updateMenuBarIcon()
+                self?.updateBanner()
             }
+        }
+    }
+
+    /// While a phone is connected, a small banner on every screen says so, with a way to end it, and
+    /// ⌃⌥⌘D ends it from anywhere. Someone sitting at the Mac should always know and be able to stop it.
+    private func updateBanner() {
+        guard let session = model.session else {
+            banner.hide()
+            return
+        }
+        banner.show(text: "\(session.phoneName) is \(session.control ? "controlling" : "viewing") this Mac") { [weak self] in
+            self?.model.disconnect()
         }
     }
 
@@ -386,4 +408,91 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     @objc private func menuSettings() { showSettings() }
     @objc private func menuLog() { model.openLog() }
     @objc private func menuQuit() { NSApplication.shared.terminate(nil) }
+}
+
+/// The banner shown at the top of the screen during a session, plus the ⌃⌥⌘D shortcut that ends it.
+@MainActor
+final class SessionBanner {
+    private var panel: NSPanel?
+    private var onDisconnect: () -> Void = {}
+    private var hotKey: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private static weak var current: SessionBanner?
+
+    func show(text: String, onDisconnect: @escaping () -> Void) {
+        self.onDisconnect = onDisconnect
+        let view = NSHostingView(rootView: SessionBannerView(text: text) { [weak self] in self?.onDisconnect() })
+        let panel = panel ?? makePanel()
+        panel.contentView = view
+        let size = view.fittingSize
+        if let screen = NSScreen.main {
+            let frame = screen.visibleFrame
+            panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 10, width: size.width, height: size.height),
+                           display: true)
+        }
+        panel.orderFrontRegardless()
+        self.panel = panel
+        registerHotKey()
+    }
+
+    func hide() {
+        panel?.orderOut(nil)
+        unregisterHotKey()
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.level = .statusBar
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isMovableByWindowBackground = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Keep the banner out of the picture sent to the phone.
+        panel.sharingType = .none
+        return panel
+    }
+
+    private func registerHotKey() {
+        guard hotKey == nil else { return }
+        SessionBanner.current = self
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { SessionBanner.current?.onDisconnect() } }
+            return noErr
+        }, 1, &spec, nil, &handler)
+        RegisterEventHotKey(UInt32(kVK_ANSI_D), UInt32(cmdKey | optionKey | controlKey),
+                            EventHotKeyID(signature: OSType(0x4D52_4D44), id: 1), GetApplicationEventTarget(), 0, &hotKey)
+    }
+
+    private func unregisterHotKey() {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        if let handler { RemoveEventHandler(handler) }
+        hotKey = nil
+        handler = nil
+    }
+}
+
+private struct SessionBannerView: View {
+    let text: String
+    let disconnect: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(.red).frame(width: 8, height: 8)
+            Text(text).font(.callout.weight(.medium))
+            Button("Disconnect", action: disconnect)
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .controlSize(.small)
+                .help("Disconnect the phone (⌃⌥⌘D)")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.separator))
+        .fixedSize()
+    }
 }

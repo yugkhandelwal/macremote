@@ -8,6 +8,8 @@ const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' };
 export const signed = {
   pairProof: (macId, phoneKey) => `macremote-pair\n${macId}\n${phoneKey}`,
   paired: (macId, phoneKey) => `macremote-paired\n${macId}\n${phoneKey}`,
+  pairCode: (macId, phoneKey) => `macremote-code\n${macId}\n${phoneKey}`,
+  hello: (macId, phoneKey, nonce, time) => `macremote-hello\n${macId}\n${phoneKey}\n${nonce}\n${time}`,
   offer: (macId, phoneNonce, macNonce, sdp) => `macremote-offer\n${macId}\n${phoneNonce}\n${macNonce}\n${sdp}`,
   answer: (macId, macNonce, phoneNonce, sdp) => `macremote-answer\n${macId}\n${macNonce}\n${phoneNonce}\n${sdp}`
 };
@@ -37,9 +39,20 @@ export function parsePairingLink(hash) {
   return match && { macId: match[1], secret: fromBase64url(match[2]) };
 }
 
-export async function hmac(secret, text) {
+async function hmacBytes(secret, text) {
   const key = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return base64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(text))));
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(text)));
+}
+
+export async function hmac(secret, text) {
+  return base64url(await hmacBytes(secret, text));
+}
+
+/** The six digits the phone and the Mac both show while pairing. Must match DeviceKey.pairCode on the Mac. */
+export async function pairCode(secret, macId, phoneKey) {
+  const bytes = await hmacBytes(secret, signed.pairCode(macId, phoneKey));
+  const number = new DataView(bytes.buffer).getUint32(0) % 1_000_000;
+  return String(number).padStart(6, '0');
 }
 
 export async function verify(publicKey, text, signature) {

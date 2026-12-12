@@ -26,3 +26,15 @@ test('pairing proof depends on the secret', async () => {
   const text = signed.pairProof('m'.repeat(22), 'phone');
   assert.notEqual(await hmac(new Uint8Array(16).fill(1), text), await hmac(new Uint8Array(16).fill(2), text));
 });
+
+test('pairing code matches the Mac and depends on the phone key', async () => {
+  const { pairCode } = await import('../public/identity.js');
+  const secret = new Uint8Array(16).fill(7);
+  // Same inputs on the Mac (DeviceKey.pairCode) give 368358.
+  assert.equal(await pairCode(secret, 'm'.repeat(22), 'phone-key'), '368358');
+  assert.notEqual(await pairCode(secret, 'm'.repeat(22), 'other-key'), '368358');
+});
+
+test('hello text binds the Mac, phone, nonce and time', () => {
+  assert.equal(signed.hello('mac', 'phone', 'nonce', 42), 'macremote-hello\nmac\nphone\nnonce\n42');
+});

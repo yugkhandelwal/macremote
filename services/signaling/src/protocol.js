@@ -2,6 +2,8 @@
 
 export const MAX_MESSAGE_CHARS = 64 * 1024;
 export const MAX_PHONES_PER_ROOM = 4;
+export const MAX_PHONES_PER_ADDRESS = 2;
+export const MAC_AUTH_MS = 10_000;
 export const MESSAGES_PER_MINUTE = { mac: 600, phone: 120 };
 const MAC_ID = /^[A-Za-z0-9_-]{22}$/;
 
@@ -54,4 +56,21 @@ export function withinRate(meta, now = Date.now()) {
   }
   meta.count += 1;
   return meta.count <= MESSAGES_PER_MINUTE[meta.role];
+}
+
+/**
+ * Keeps the TURN servers Cloudflare returns, without port 53 (browsers block it) and without anything malformed.
+ * Accepts both shapes the API has used: an object with `iceServers` as one entry or as a list.
+ */
+export function cleanIceServers(body) {
+  const list = Array.isArray(body?.iceServers) ? body.iceServers : body?.iceServers ? [body.iceServers] : [];
+  return list.flatMap(server => {
+    const urls = (Array.isArray(server?.urls) ? server.urls : [server?.urls])
+      .filter(url => typeof url === 'string' && /^(stun|turns?):/.test(url) && !/:53(\?|$)/.test(url));
+    if (!urls.length) return [];
+    const clean = { urls };
+    if (typeof server.username === 'string') clean.username = server.username;
+    if (typeof server.credential === 'string') clean.credential = server.credential;
+    return [clean];
+  });
 }

@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
@@ -16,6 +17,9 @@ final class InputController: @unchecked Sendable {
     private var lastClick = (time: 0.0, point: CGPoint.zero, button: UInt32.max, count: 0)
     private var window = (start: 0.0, count: 0)
     private var enabled = true
+    private var lastCursorReport = 0.0
+    /// Called with the pointer's position within the shown picture (0–1), at most 30 times a second.
+    var onCursor: ((Double, Double) -> Void)?
 
     /// With `dryRun`, events are printed instead of posted, so tests never move the real pointer.
     init(dryRun: Bool, frame: TargetFrame) {
@@ -80,6 +84,9 @@ final class InputController: @unchecked Sendable {
                 post(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down), flags: flags,
                      label: "key \(name) \(down ? "down" : "up")")
             }
+        case "media":
+            guard let name = message["k"] as? String, let code = Self.mediaKeys[name] else { return }
+            pressMediaKey(code, label: name)
         case "text":
             guard let text = message["s"] as? String, text.count <= 256 else { return }
             let units = Array(text.utf16)
@@ -108,6 +115,13 @@ final class InputController: @unchecked Sendable {
         let button: CGMouseButton = type == .rightMouseDragged ? .right : .left
         post(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button),
              flags: flags, label: "\(type == .mouseMoved ? "move" : "drag") \(Int(point.x)),\(Int(point.y))")
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastCursorReport >= 1.0 / 30, bounds.width > 0, bounds.height > 0 {
+            lastCursorReport = now
+            let x = ((point.x - bounds.minX) / bounds.width * 1000).rounded() / 1000
+            let y = ((point.y - bounds.minY) / bounds.height * 1000).rounded() / 1000
+            onCursor?(x, y)
+        }
     }
 
     private func press(_ button: CGMouseButton, down: Bool, flags: CGEventFlags) {
@@ -136,6 +150,25 @@ final class InputController: @unchecked Sendable {
     private func releaseAll() {
         for raw in held {
             if let button = CGMouseButton(rawValue: raw) { press(button, down: false, flags: []) }
+        }
+    }
+
+    /// The Mac's special keys, as on its keyboard's top row (NX_KEYTYPE_* in IOKit's ev_keymap.h).
+    static let mediaKeys: [String: Int] = [
+        "volume-up": 0, "volume-down": 1, "brightness-up": 2, "brightness-down": 3, "mute": 7,
+        "play": 16, "next": 17, "previous": 18
+    ]
+
+    /// Presses a special key. macOS shows its usual volume or brightness overlay, so the phone sees the change.
+    private func pressMediaKey(_ code: Int, label: String) {
+        if dryRun { return print("input media \(label)") }
+        DispatchQueue.main.async {
+            for down in [true, false] {
+                let state = down ? 0xA00 : 0xB00
+                NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state)),
+                                   timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: (code << 16) | state, data2: -1)?
+                    .cgEvent?.post(tap: .cghidEventTap)
+            }
         }
     }
 

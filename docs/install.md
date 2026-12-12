@@ -18,6 +18,20 @@ npx wrangler logout   # optional; deploying again needs a new login
 
 Wrangler prints the relay address, such as `https://macremote.<your-subdomain>.workers.dev`. That address is both the relay the Mac connects to and the page your iPhone opens. Keep it to yourself. Only paired phones can connect, but there's no reason to publish it.
 
+### Optional: a fallback for strict networks
+
+Some office, school and hotel networks block direct connections, so the phone can't connect there. Cloudflare's TURN service passes the (still encrypted) picture along in that case.
+
+1. In the Cloudflare dashboard, open **Realtime › TURN Server** and create a TURN key. Copy its **Turn Token ID** and **API Token**.
+2. Give them to the relay:
+
+   ```sh
+   npx wrangler secret put TURN_KEY_ID
+   npx wrangler secret put TURN_KEY_API_TOKEN
+   ```
+
+The relay hands short-lived credentials only to Macs that prove who they are, and each Mac passes them only to its paired phones. TURN is billed by traffic beyond a free monthly allowance; check Cloudflare's current pricing. Without these secrets everything works as before, just without the fallback.
+
 ## 2. The Mac app
 
 Requirements: macOS 15 or later and Xcode 16 or later.

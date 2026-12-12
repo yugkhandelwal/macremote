@@ -27,9 +27,11 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 | Phone → Mac | `clip-get {id, copy}` | Copy tap: ask for the Mac clipboard's text. With `copy`, the Mac first presses ⌘C and waits up to a second for the clipboard to change, so one tap copies the current selection. Control-mode phones only. |
 | Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
 | Phone → Mac | `clip-set {s, paste}` | Paste tap: set the Mac clipboard to `s` (at most 32,000 characters); with `paste`, also press ⌘V. Control-mode phones only. |
-| Phone → Mac | `sources` | Screen button (Phase 6): list what the Mac can show. Reply `sources {current, list: [{id, kind, name, detail}]}`, where `kind` is `display` or `window` and `id` looks like `d:1` or `w:4242`; or `sources {error}`. Windows are listed if they're on screen, at least 200 × 150 points, and not MacRemote's own. |
+| Phone → Mac | `sources` | Screen button (Phase 6), control-mode phones only: list what the Mac can show. Reply `sources {current, list: [{id, kind, name, detail}]}`, where `kind` is `display` or `window` and `id` looks like `d:1` or `w:4242`; or `sources {error}`. Windows are listed if they're on screen, at least 200 × 150 points, and not MacRemote's own. |
 | Phone → Mac | `source {id}` | Show that display or window. Reply `source {id, name}`, or `source {error}`. Choosing a window also brings it to the front, and pointer input then maps onto that window. |
 | Mac → phone | `source {name, reason: "closed"}` | The window being shown closed; the Mac went back to the main display. |
+| Phone → Mac | `media {k}` | Press one of the Mac's special keys: `volume-up`, `volume-down`, `mute`, `brightness-up`, `brightness-down`, `play`, `next`, `previous`. Control-mode phones only. |
+| Mac → phone | `cursor {x, y}` | Where the pointer is within the picture (0–1), at most 30 times a second while the phone moves it, so a zoomed-in picture can follow. Control-mode phones only. |
 
 ## Files channel (Phase 5)
 
@@ -52,12 +54,13 @@ Sent as JSON text over WebSockets to the relay: the Mac at `/ws/mac/<macId>`, ph
 
 | From | Message | Meaning |
 | --- | --- | --- |
-| Relay → Mac | `challenge {nonce}` | Mac answers `auth {pub, sig}` signing `macremote-room\n<macId>\n<nonce>` |
+| Relay → Mac | `challenge {nonce}` | Mac answers `auth {pub, sig}` signing `macremote-room\n<macId>\n<nonce>` within 10 seconds, or the relay closes it. The relay replies `ready {ice}`. |
+| Mac ↔ relay | `ice` → `ice {ice}` | Fresh TURN servers (`[{urls, username, credential}]`), empty unless the relay's owner set up Cloudflare TURN. The Mac asks every six hours. |
 | Relay → phone | `mac-online`, `mac-offline` | Whether the Mac is connected |
-| Phone → Mac | `pair-request {pub, name, proof}` | `proof` is HMAC-SHA256 with the QR secret over `macremote-pair\n<macId>\n<pub>` |
+| Phone → Mac | `pair-request {pub, name, proof}` | `proof` is HMAC-SHA256 with the QR secret over `macremote-pair\n<macId>\n<pub>`. Both sides show a six-digit code: the first 4 bytes, big-endian, mod 1,000,000, of HMAC-SHA256 with the QR secret over `macremote-code\n<macId>\n<pub>`. |
 | Mac → phone | `pair-ok {macPub, sig}` or `pair-denied {reason}` | `sig` covers `macremote-paired\n<macId>\n<pub>` |
-| Phone → Mac | `hello {pub, nonce}` | Ask for a session |
-| Mac → phone | `offer {sdp, nonce, sig}`, `denied`, `busy` | `sig` covers `macremote-offer\n<macId>\n<phoneNonce>\n<macNonce>\n<sdp>` |
+| Phone → Mac | `hello {pub, nonce, time, sig}` | Ask for a session. `sig` covers `macremote-hello\n<macId>\n<pub>\n<nonce>\n<time>` (`time` in milliseconds). The Mac ignores a hello that's unsigned, more than 2 minutes off, or reuses a nonce, and answers `hello-refused`. |
+| Mac → phone | `offer {sdp, nonce, sig, ice?}`, `denied`, `busy`, `hello-refused` | `sig` covers `macremote-offer\n<macId>\n<phoneNonce>\n<macNonce>\n<sdp>`. `ice` passes on the relay's TURN servers. The Mac starts capturing only once the answer's signature checks out. |
 | Phone → Mac | `answer {sdp, sig}` | `sig` covers `macremote-answer\n<macId>\n<macNonce>\n<phoneNonce>\n<sdp>` |
 | Either | `bye`, `ended {reason?}`, `stats` | Hang up (`reason: "idle"` when the Mac ends a session after 30 minutes without use), or report playback numbers |
 
