@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { base64url, deviceId, hmac, parsePairingLink, signed, verify } from '../public/identity.js';
+
+test('parses only well-formed pairing links', () => {
+  const secret = base64url(new Uint8Array(16).fill(7));
+  const link = parsePairingLink(`#pair=${'a'.repeat(22)}.${secret}`);
+  assert.equal(link.macId, 'a'.repeat(22));
+  assert.deepEqual(link.secret, new Uint8Array(16).fill(7));
+  for (const hash of ['', '#pair=short.x', `#pair=${'a'.repeat(22)}.${secret}&x`, `#other=${'a'.repeat(22)}.${secret}`]) {
+    assert.equal(parsePairingLink(hash), null, hash);
+  }
+});
+
+test('verifies the Mac\'s signatures and rejects tampering', async () => {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  const macKey = base64url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
+  const text = signed.offer(await deviceId(Buffer.from(macKey)), 'p', 'm', 'v=0');
+  const sig = base64url(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(text))));
+  assert.equal(await verify(macKey, text, sig), true);
+  assert.equal(await verify(macKey, text.replace('v=0', 'v=1'), sig), false);
+  assert.equal(await verify('not-a-key', text, sig), false);
+});
+
+test('pairing proof depends on the secret', async () => {
+  const text = signed.pairProof('m'.repeat(22), 'phone');
+  assert.notEqual(await hmac(new Uint8Array(16).fill(1), text), await hmac(new Uint8Array(16).fill(2), text));
+});

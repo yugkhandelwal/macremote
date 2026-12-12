@@ -1,9 +1,29 @@
 import AppKit
+import ScreenCaptureKit
+import SwiftUI
+
+/// Test mode with screenshots on: draw controls as in the active window, since the test copy runs in the background.
+struct ScreenshotAppearance: ViewModifier {
+    static let enabled = AppSettings.testMode && ProcessInfo.processInfo.environment["MACREMOTE_SNAPSHOT"]?.isEmpty == false
+    func body(content: Content) -> some View {
+        if Self.enabled { content.environment(\.controlActiveState, .key) } else { content }
+    }
+}
+
+extension Notification.Name {
+    /// Test mode: jump the setup assistant to a step, for screenshots.
+    static let macRemoteTestStep = Notification.Name("MacRemoteTestStep")
+}
 
 @main
-final class MacRemoteApp: NSObject, NSApplicationDelegate {
-    private var window: NSWindow!
-    private let status = NSTextField(labelWithString: "Foundation build ready")
+@MainActor
+final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+    private var model: AppModel!
+    private var mainWindow: NSWindow?
+    private var settingsWindow: NSWindow?
+    private var setupWindow: NSWindow?
+    private var statusItem: NSStatusItem?
+    private var observer: Task<Void, Never>?
 
     static func main() {
         let app = NSApplication.shared
@@ -14,90 +34,356 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 255))
-        let title = NSTextField(labelWithString: "MacRemote")
-        title.font = .boldSystemFont(ofSize: 28)
-        title.frame = NSRect(x: 24, y: 195, width: 420, height: 36)
-        content.addSubview(title)
-
-        let subtitle = NSTextField(labelWithString: "Phase 0 · Mac agent foundation")
-        subtitle.frame = NSRect(x: 24, y: 170, width: 420, height: 24)
-        content.addSubview(subtitle)
-
-        status.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        status.frame = NSRect(x: 24, y: 135, width: 430, height: 24)
-        content.addSubview(status)
-
-        let capture = NSButton(title: "Check Screen Capture", target: self, action: #selector(checkCapture))
-        capture.frame = NSRect(x: 24, y: 93, width: 180, height: 32)
-        content.addSubview(capture)
-
-        let accessibility = NSButton(title: "Check Accessibility", target: self, action: #selector(checkAccessibility))
-        accessibility.frame = NSRect(x: 220, y: 93, width: 180, height: 32)
-        content.addSubview(accessibility)
-
-        let pointer = NSButton(title: "Test Pointer Event", target: self, action: #selector(testPointer))
-        pointer.frame = NSRect(x: 24, y: 52, width: 180, height: 32)
-        content.addSubview(pointer)
-
-        let encoder = NSButton(title: "Check H.264 Encoder", target: self, action: #selector(checkEncoder))
-        encoder.frame = NSRect(x: 220, y: 52, width: 180, height: 32)
-        content.addSubview(encoder)
-
-        let note = NSTextField(labelWithString: "This build does not stream your screen or accept remote input.")
-        note.font = .systemFont(ofSize: 11)
-        note.textColor = .secondaryLabelColor
-        note.frame = NSRect(x: 24, y: 17, width: 440, height: 20)
-        content.addSubview(note)
-
-        window = NSWindow(
-            contentRect: content.bounds,
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "MacRemote"
-        window.center()
-        window.contentView = content
-        window.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        // One copy at a time: a second one (say, from Xcode while the installed app runs) hands over and quits.
+        if !AppSettings.testMode, let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .first(where: { $0 != NSRunningApplication.current }) {
+            other.activate()
+            NSApplication.shared.terminate(nil)
+            return
+        }
+        buildMainMenu()
+        model = AppModel()
+        model.approvePairing = { [weak self] name in await self?.askToPair(name) }
+        // First run shows only the setup assistant; the main window and menu bar item follow when it's done.
+        if model.settings.finishedSetup {
+            installMenuBar()
+            showMain()
+        } else {
+            showSetup()
+        }
+        if model.hasRelay, model.settings.startRemoteAccessAtLaunch || AppSettings.testMode { model.setRemoteAccess(true) }
+        watchModel()
+        if AppSettings.testMode, let folder = ProcessInfo.processInfo.environment["MACREMOTE_SNAPSHOT"] { followTestCommands(in: folder) }
     }
 
-    @objc private func checkCapture() {
-        status.stringValue = "Checking screen capture…"
-        Task { @MainActor in
-            do {
-                let dimensions = try await CapabilityProbe.captureSingleFrame()
-                status.stringValue = "Captured one frame: \(dimensions.width) × \(dimensions.height)"
-            } catch {
-                status.stringValue = "Capture unavailable: \(error.localizedDescription)"
+    /// Test mode only: follows commands written to `<folder>/cmd`, one per line, so screenshots for the docs
+    /// and layout checks can be made without clicking. Commands: `activate`, `open home|settings|setup`, `step N`,
+    /// `pair`, `cancelpair`, `share PATH`, `shot NAME home|settings|setup`, `shotwin NAME WINDOW-ID`. Writes `<folder>/ack` after each batch.
+    private func followTestCommands(in folder: String) {
+        let commands = URL(fileURLWithPath: folder).appendingPathComponent("cmd")
+        Task {
+            var batch = 0
+            while true {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let text = try? String(contentsOf: commands, encoding: .utf8) else { continue }
+                try? FileManager.default.removeItem(at: commands)
+                for line in text.split(separator: "\n") {
+                    let words = line.split(separator: " ", maxSplits: 2).map(String.init)
+                    switch words.first {
+                    case "open":
+                        switch words.dropFirst().first {
+                        case "settings": showSettings()
+                        case "setup": showSetup()
+                        default: showMain()
+                        }
+                    case "step": NotificationCenter.default.post(name: .macRemoteTestStep, object: Int(words.last ?? ""))
+                    case "activate":
+                        NSApplication.shared.setActivationPolicy(.regular)
+                        NSApplication.shared.activate(ignoringOtherApps: true)
+                    case "relay": if words.count > 1 { model.settings.serverURL = words[1] }   // display only; not applied
+                    case "pair": model.pairPhone()
+                    case "cancelpair": model.cancelPairing()
+                    case "share": if words.count > 1 { model.shareFolder(URL(fileURLWithPath: words.dropFirst().joined(separator: " "))) }
+                    case "shotwin" where words.count == 3:
+                        await capture(windowID: CGWindowID(words[2]) ?? 0, to: "\(folder)/\(words[1]).png")
+                    case "shot" where words.count == 3:
+                        let window = ["settings": settingsWindow, "setup": setupWindow][words[2]] ?? mainWindow
+                        window?.makeFirstResponder(nil)
+                        try? await Task.sleep(for: .milliseconds(700))
+                        await capture(window, to: "\(folder)/\(words[1]).png")
+                    default: break
+                    }
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                batch += 1
+                try? "\(batch)".write(toFile: "\(folder)/ack", atomically: true, encoding: .utf8)
             }
         }
     }
 
-    @objc private func checkAccessibility() {
-        status.stringValue = CapabilityProbe.checkAccessibility()
-            ? "Accessibility permission granted"
-            : "Accessibility permission needed in System Settings"
+    /// Captures one window as the system draws it, shadow included, using ScreenCaptureKit.
+    private func capture(_ window: NSWindow?, to path: String) async {
+        guard let window else { return }
+        await capture(windowID: CGWindowID(window.windowNumber), to: path)
     }
 
-    @objc private func testPointer() {
-        status.stringValue = CapabilityProbe.testPointerMove()
-            ? "Sent a 1-pixel pointer move and restored its position"
-            : "Accessibility permission needed before pointer test"
+    private func capture(windowID: CGWindowID, to path: String) async {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let shared = content.windows.first(where: { $0.windowID == windowID }) else {
+            print("capture failed: \(path)")
+            return
+        }
+        let filter = SCContentFilter(desktopIndependentWindow: shared)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+        configuration.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = false
+        configuration.shouldBeOpaque = false
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration),
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            print("capture failed: \(path)")
+            return
+        }
+        try? data.write(to: URL(fileURLWithPath: path))
     }
 
-    @objc private func checkEncoder() {
-        status.stringValue = "Checking H.264 encoder…"
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result: String
-            do {
-                let bytes = try VideoEncodeProbe.encodeSyntheticFrame()
-                result = "Encoded one 640 × 360 H.264 frame: \(bytes) bytes"
-            } catch {
-                result = "Encoder unavailable: \(error.localizedDescription)"
+    // MARK: Windows
+
+    private func showMain() {
+        if mainWindow == nil {
+            let view = HomeView(model: model, openSettings: { [weak self] in self?.showSettings() },
+                                openSetup: { [weak self] in self?.showSetup() },
+                                chooseFolder: { [weak self] in self?.chooseFolder() },
+                                confirmWholeMac: { [weak self] in self?.confirmWholeMac() })
+                .modifier(ScreenshotAppearance())
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "MacRemote"
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.styleMask.insert(.fullSizeContentView)
+            window.isMovableByWindowBackground = true
+            window.setContentSize(NSSize(width: 680, height: 720))
+            window.delegate = self
+            window.isReleasedWhenClosed = false
+            window.center()
+            window.setFrameAutosaveName("MacRemoteMain")
+            mainWindow = window
+        }
+        present(mainWindow)
+    }
+
+    private func showSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(
+                model: model, openSetup: { [weak self] in self?.showSetup() }).modifier(ScreenshotAppearance())))
+            window.title = "MacRemote Settings"
+            window.styleMask.remove(.resizable)
+            window.styleMask.remove(.miniaturizable)
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        present(settingsWindow)
+    }
+
+    private func showSetup() {
+        if setupWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SetupView(
+                model: model, finish: { [weak self] in self?.finishSetup() }).modifier(ScreenshotAppearance())))
+            window.title = "Set Up MacRemote"
+            window.styleMask.remove(.resizable)
+            window.styleMask.remove(.miniaturizable)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            setupWindow = window
+        }
+        present(setupWindow)
+    }
+
+    private func finishSetup() {
+        model.settings.finishedSetup = true
+        if statusItem == nil { installMenuBar() }
+        showMain()
+        setupWindow?.close()
+        setupWindow = nil
+    }
+
+    private func present(_ window: NSWindow?) {
+        NSApplication.shared.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Closing setup before it's finished quits: there's nothing to run in the background yet.
+        if let window = notification.object as? NSWindow, window === setupWindow, !model.settings.finishedSetup {
+            NSApplication.shared.terminate(nil)
+            return
+        }
+        guard (notification.object as? NSWindow) === mainWindow, model.settings.keepRunningInMenuBar else { return }
+        // Leave the Dock while only the menu bar item remains.
+        DispatchQueue.main.async {
+            if !(NSApplication.shared.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }) {
+                NSApplication.shared.setActivationPolicy(.accessory)
             }
-            DispatchQueue.main.async { self?.status.stringValue = result }
         }
     }
+
+    // MARK: Questions for the owner
+
+    private func askToPair(_ name: String) async -> Bool? {
+        // During setup the question belongs on the setup window; otherwise on the main window.
+        if setupWindow?.isVisible != true { showMain() }
+        guard let window = setupWindow?.isVisible == true ? setupWindow : mainWindow else { return nil }
+        let alert = NSAlert()
+        alert.messageText = "Pair “\(name)” with this Mac?"
+        alert.informativeText = "A paired phone can connect from anywhere while remote access is on and see your screen. With control, it can also click, type and use files in shared folders. You can remove it at any time."
+        alert.addButton(withTitle: "Allow Control")
+        alert.addButton(withTitle: "View Only")
+        alert.addButton(withTitle: "Don't Pair")
+        NSApplication.shared.requestUserAttention(.criticalRequest)
+        switch await alert.beginSheetModal(for: window) {
+        case .alertFirstButtonReturn: return true
+        case .alertSecondButtonReturn: return false
+        default: return nil
+        }
+    }
+
+    private func chooseFolder() {
+        guard let window = mainWindow else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Share"
+        panel.message = "Phones allowed to control this Mac will be able to browse, download and add files in this folder."
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.model.shareFolder(url)
+        }
+    }
+
+    private func confirmWholeMac() {
+        guard let window = mainWindow else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Share the whole Mac with your phones?"
+        alert.informativeText = "Phones allowed to control this Mac will be able to browse, download and add files anywhere you can, including documents and photos. Hidden files stay hidden, and macOS may ask before MacRemote opens some folders. MacRemote shows a warning here and on the phone while it's shared."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Share Whole Mac")
+        alert.buttons[1].hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertSecondButtonReturn { self?.model.shareWholeMac() }
+        }
+    }
+
+    /// The app, Edit and Window menus, so ⌘, ⌘Q, ⌘W and copy and paste in text fields work.
+    private func buildMainMenu() {
+        let main = NSMenu()
+        let app = NSMenu()
+        app.addItem(withTitle: "About MacRemote", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(item("Settings…", #selector(menuSettings), key: ","))
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide MacRemote", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Quit MacRemote", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        for (title, submenu) in [("MacRemote", app), ("Edit", edit), ("Window", window)] {
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = submenu
+            main.addItem(holder)
+        }
+        NSApplication.shared.mainMenu = main
+        NSApplication.shared.windowsMenu = window
+    }
+
+    // MARK: Menu bar
+
+    private func installMenuBar() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
+        updateMenuBarIcon()
+    }
+
+    /// Re-renders the menu bar icon whenever the connection state changes.
+    private func watchModel() {
+        observer = Task { [weak self] in
+            while !Task.isCancelled {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    withObservationTracking {
+                        _ = self?.model.state
+                        _ = self?.model.session
+                    } onChange: { continuation.resume() }
+                }
+                self?.updateMenuBarIcon()
+            }
+        }
+    }
+
+    private func updateMenuBarIcon() {
+        guard let button = statusItem?.button else { return }
+        let (symbol, label): (String, String) = if let session = model.session {
+            ("iphone.radiowaves.left.and.right", "\(session.phoneName) is connected")
+        } else {
+            switch model.state {
+            case .off: ("laptopcomputer.slash", "Remote access is off")
+            case .connecting: ("laptopcomputer", "Connecting")
+            case .ready, .inSession: ("laptopcomputer.and.iphone", "Ready for your iPhone")
+            }
+        }
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "MacRemote: \(label)")
+            ?? NSImage(systemSymbolName: "laptopcomputer", accessibilityDescription: "MacRemote: \(label)")
+        button.image?.isTemplate = true
+        button.toolTip = "MacRemote: \(label)"
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let summary: String = if let session = model.session {
+            "\(session.phoneName) is \(session.control ? "controlling" : "viewing") this Mac"
+        } else {
+            switch model.state {
+            case .off: "Remote access is off"
+            case .connecting: "Connecting to your relay…"
+            case .ready, .inSession: "Ready for your iPhone"
+            }
+        }
+        menu.addItem(withTitle: summary, action: nil, keyEquivalent: "").isEnabled = false
+        if let session = model.session {
+            menu.addItem(withTitle: "Showing \(session.showing)", action: nil, keyEquivalent: "").isEnabled = false
+            menu.addItem(item("Disconnect \(session.phoneName)", #selector(menuDisconnect)))
+        }
+        if model.sharesWholeMac {
+            let warning = menu.addItem(withTitle: "Whole Mac shared with phones", action: nil, keyEquivalent: "")
+            warning.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+            warning.isEnabled = false
+        }
+        menu.addItem(.separator())
+        let toggle = item("Remote Access", #selector(menuToggle))
+        toggle.state = model.isOn ? .on : .off
+        toggle.isEnabled = model.hasRelay
+        menu.addItem(toggle)
+        let pair = item("Pair a Phone…", #selector(menuPair))
+        pair.isEnabled = model.hasRelay
+        menu.addItem(pair)
+        menu.addItem(.separator())
+        menu.addItem(item("Open MacRemote", #selector(menuOpen)))
+        menu.addItem(item("Settings…", #selector(menuSettings), key: ","))
+        menu.addItem(item("Activity Log", #selector(menuLog)))
+        menu.addItem(.separator())
+        menu.addItem(item("Quit MacRemote", #selector(menuQuit), key: "q"))
+    }
+
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    @objc private func menuDisconnect() { model.disconnect() }
+    @objc private func menuToggle() { model.setRemoteAccess(!model.isOn) }
+    @objc private func menuPair() {
+        showMain()
+        model.pairPhone()
+    }
+    @objc private func menuOpen() { showMain() }
+    @objc private func menuSettings() { showSettings() }
+    @objc private func menuLog() { model.openLog() }
+    @objc private func menuQuit() { NSApplication.shared.terminate(nil) }
 }
