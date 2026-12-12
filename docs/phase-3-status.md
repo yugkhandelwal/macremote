@@ -14,7 +14,7 @@ Goal: a paired phone connects from mobile data without router changes, and an un
 
 ```sh
 npm run dev --prefix services/signaling      # relay and phone page on http://127.0.0.1:8787
-MACREMOTE_SERVER=http://127.0.0.1:8787 MACREMOTE_SHARE_TEST=1 open -n .build/xcode/Build/Products/Debug/MacRemote.app
+MACREMOTE_SERVER=http://127.0.0.1:8787 MACREMOTE_SHARE_TEST=1 open -n ~/Library/Developer/Xcode/DerivedData/MacRemote-*/Build/Products/Debug/MacRemote.app
 ```
 
 Test mode uses a separate identity and paired-phone list (`MacRemote-Test`), sends a test pattern, approves pairing by itself, and only logs input.

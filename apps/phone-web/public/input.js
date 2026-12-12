@@ -6,7 +6,25 @@ const HOLD_MS = 450;
 const SLOP_PX = 8;
 const SCROLL_GAIN = 2;
 
-export function createControls({ video, toolbar, keyboardInput, modeButton, onMode = () => {} }) {
+const MAX_ZOOM = 4;
+const PINCH_PX = 24;
+
+export function createControls({ video, toolbar, keyboardInput, modeButton, onMode = () => {}, onZoom = () => {} }) {
+  // Pinch zoom magnifies the picture on the phone only; the Mac's screen is unchanged.
+  let zoom = { scale: 1, x: 0, y: 0 };
+  function applyZoom(next) {
+    const width = video.offsetWidth;
+    const height = video.offsetHeight;
+    const scale = Math.min(MAX_ZOOM, Math.max(1, next.scale));
+    zoom = scale < 1.02 ? { scale: 1, x: 0, y: 0 } : {
+      scale,
+      x: Math.min(0, Math.max(width * (1 - scale), next.x)),
+      y: Math.min(0, Math.max(height * (1 - scale), next.y))
+    };
+    video.style.transform = zoom.scale === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
+    onZoom(zoom.scale);
+  }
+
   let channel = null;
   let enabled = false;
   let trackpad = true;
@@ -66,6 +84,11 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
     queue();
   }
 
+  function spread() {
+    const [a, b] = [...touches.values()];
+    return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
   function centre() {
     const points = [...touches.values()];
     return { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length };
@@ -93,6 +116,9 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
       gesture.maxTouches = Math.max(gesture.maxTouches, touches.size);
       gesture.last = centre();
       clearTimeout(gesture.hold);
+      if (touches.size === 2) {
+        gesture.pinch = { distance: spread(), centre: centre(), zoom: { ...zoom }, zooming: false };
+      }
     }
   }
 
@@ -105,6 +131,19 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
     const dy = now.y - gesture.last.y;
     gesture.last = now;
     if (Math.hypot(now.x - gesture.startX, now.y - gesture.startY) > SLOP_PX && touches.size === 1) gesture.moved = true;
+    if (touches.size === 2 && gesture.pinch) {
+      const pinch = gesture.pinch;
+      if (!pinch.zooming && Math.abs(spread() - pinch.distance) > PINCH_PX) pinch.zooming = true;
+      if (pinch.zooming) {
+        // Keep the point between the fingers under the fingers while zooming and panning.
+        gesture.moved = true;
+        const scale = pinch.zoom.scale * spread() / pinch.distance;
+        const anchorX = (pinch.centre.x - pinch.zoom.x) / pinch.zoom.scale;
+        const anchorY = (pinch.centre.y - pinch.zoom.y) / pinch.zoom.scale;
+        applyZoom({ scale, x: now.x - anchorX * scale, y: now.y - anchorY * scale });
+        return;
+      }
+    }
     if (touches.size >= 2) {
       if (Math.abs(dx) + Math.abs(dy) > 0.5) gesture.moved = true;
       pending.sx += dx * SCROLL_GAIN;
@@ -202,6 +241,11 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
       trackpad = !trackpad;
       modeButton.textContent = trackpad ? 'Trackpad' : 'Touch';
       modeButton.setAttribute('aria-label', `Pointer mode: ${modeButton.textContent}`);
+    } else if (button.dataset.action === 'fn') {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(on));
+      for (const key of toolbar.querySelectorAll('.fn-key')) key.hidden = !on;
+      if (on) toolbar.querySelector('.fn-key')?.scrollIntoView({ inline: 'start', behavior: 'smooth' });
     } else if (button.dataset.action === 'keyboard') {
       if (document.activeElement === keyboardInput) keyboardInput.blur();
       else keyboardInput.focus();
@@ -239,9 +283,11 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
       if (gesture?.dragging) send({ t: 'up', b: 0 });
       gesture = null;
       touches.clear();
+      applyZoom({ scale: 1, x: 0, y: 0 });
       setEnabled(false);
       channel = null;
     },
-    get enabled() { return enabled; }
+    get enabled() { return enabled; },
+    resetZoom() { applyZoom({ scale: 1, x: 0, y: 0 }); }
   };
 }

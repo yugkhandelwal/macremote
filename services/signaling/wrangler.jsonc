@@ -5,8 +5,9 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "../../apps/phone-web/public",
-    "run_worker_first": ["/ws/*"]
+    "run_worker_first": ["/ws/*", "/version"]
   },
+  "version_metadata": { "binding": "VERSION" },
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
   },

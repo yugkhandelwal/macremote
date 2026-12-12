@@ -16,6 +16,18 @@ Sent from the phone to the Mac as JSON text on the WebRTC data channel `input`. 
 
 The Mac sends `{"t":"mode","control":true}` or `false` when the channel opens. Messages over 2 KB or beyond 400 per second are dropped.
 
+## Data channel messages besides input
+
+Sent over the same `input` data channel as the Phase 2 input messages.
+
+| From | Message | Meaning |
+| --- | --- | --- |
+| Mac → phone | `mode {control, why?}` | Whether the phone may control the Mac; sent on open and whenever it changes. `why: "accessibility"` means control waits for the Mac's Accessibility permission. |
+| Phone → Mac | `quality {v: "sharp" or "fast"}` | Full Retina pixels, or a quarter as many for less delay. Allowed when viewing only. |
+| Phone → Mac | `clip-get {id, copy}` | Copy tap: ask for the Mac clipboard's text. With `copy`, the Mac first presses ⌘C and waits up to a second for the clipboard to change, so one tap copies the current selection. Control-mode phones only. |
+| Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
+| Phone → Mac | `clip-set {s, paste}` | Paste tap: set the Mac clipboard to `s` (at most 32,000 characters); with `paste`, also press ⌘V. Control-mode phones only. |
+
 ## Phase 3 relay messages
 
 Sent as JSON text over WebSockets to the relay: the Mac at `/ws/mac/<macId>`, phones at `/ws/phone/<macId>`. The relay wraps phone messages as `{"t":"from","cid":…,"m":…}` for the Mac and delivers the Mac's `{"t":"to","cid":…,"m":…}` to that phone. Messages are limited to 64 KB and a per-minute rate.

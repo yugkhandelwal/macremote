@@ -249,6 +249,7 @@ final class RemoteController {
         if testMode {
             let synthetic = SyntheticSource()
             session.link.onInput = { synthetic.toggleMarker() }
+            session.link.fakeClipboard = "Text from the test Mac"
             source = synthetic
         } else {
             source = ScreenSource()
@@ -441,6 +442,9 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     var onInput: (() -> Void)?
     /// The phone chose Sharp (true) or Fast. Allowed in view-only sessions too.
     var onQuality: ((Bool) -> Void)?
+    /// Test mode keeps clipboard text here instead of touching the Mac's real clipboard.
+    var fakeClipboard: String?
+    private static let maxClipboardCharacters = 32_000
 
     var input: InputController? { lock.withLock { current } }
 
@@ -458,6 +462,75 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     }
     private var open: RTCDataChannel?
 
+    /// Text clipboard, on the phone's explicit Copy or Paste tap. Only phones allowed to control the Mac may use it.
+    private func handleClipboard(_ data: Data, channel: RTCDataChannel) {
+        guard let input, let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = message["t"] as? String else { return }
+        let fake = lock.withLock { fakeClipboard != nil }
+        switch type {
+        case "clip-get":
+            let id = message["id"] as? Int ?? 0
+            // With `copy`, press ⌘C first and wait for the clipboard to change, so one tap copies the selection.
+            let copyFirst = message["copy"] as? Bool == true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let reply: ([String: Any]) -> Void = { fields in
+                    let message = fields.merging(["t": "clip", "id": id]) { current, _ in current }
+                    if let json = try? JSONSerialization.data(withJSONObject: message) {
+                        channel.sendData(RTCDataBuffer(data: json, isBinary: false))
+                    }
+                }
+                let send: (String?) -> Void = { text in
+                    guard let text, !text.isEmpty else { return reply(["error": "The Mac clipboard has no text"]) }
+                    reply(["s": String(text.prefix(Self.maxClipboardCharacters)), "truncated": text.count > Self.maxClipboardCharacters])
+                }
+                guard copyFirst else {
+                    return send(fake ? self.lock.withLock { self.fakeClipboard } : NSPasteboard.general.string(forType: .string))
+                }
+                if fake {
+                    // Test mode: the pretend ⌘C copies a pretend selection.
+                    input.handle(Data(#"{"t":"key","k":"c","mods":["cmd"]}"#.utf8))
+                    let text = "Selected text from the test Mac"
+                    self.lock.withLock { self.fakeClipboard = text }
+                    return send(text)
+                }
+                let before = NSPasteboard.general.changeCount
+                input.handle(Data(#"{"t":"key","k":"c","mods":["cmd"]}"#.utf8))
+                // Apps usually update the clipboard within a few tens of milliseconds; give them up to a second.
+                func check(_ attempt: Int) {
+                    if NSPasteboard.general.changeCount != before {
+                        send(NSPasteboard.general.string(forType: .string))
+                    } else if attempt < 33 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { check(attempt + 1) }
+                    } else {
+                        reply(["error": "Nothing was copied. Select some text on your Mac first."])
+                    }
+                }
+                check(0)
+            }
+        case "clip-set":
+            guard let text = message["s"] as? String, !text.isEmpty else { return }
+            let clipped = String(text.prefix(Self.maxClipboardCharacters))
+            let paste = message["paste"] as? Bool == true
+            DispatchQueue.main.async { [weak self] in
+                if fake {
+                    self?.lock.withLock { self?.fakeClipboard = clipped }
+                    print("clipboard set (\(clipped.count) characters)")
+                } else {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(clipped, forType: .string)
+                }
+                if paste {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        input.handle(Data(#"{"t":"key","k":"v","mods":["cmd"]}"#.utf8))
+                    }
+                }
+            }
+        default:
+            break
+        }
+    }
+
     func dataChannelDidChangeState(_ channel: RTCDataChannel) {
         switch channel.readyState {
         case .open:
@@ -472,6 +545,10 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
 
     func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         guard !buffer.isBinary else { return }
+        if buffer.data.count < 256_000, buffer.data.starts(with: Data(#"{"t":"clip"#.utf8)) {
+            handleClipboard(buffer.data, channel: channel)
+            return
+        }
         if buffer.data.count < 64, let message = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any],
            message["t"] as? String == "quality" {
             onQuality?(message["v"] as? String != "fast")

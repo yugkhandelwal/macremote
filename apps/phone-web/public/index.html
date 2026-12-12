@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MacRemote">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <title>MacRemote</title>
   <link rel="stylesheet" href="/viewer.css">
   <script type="module" src="/viewer.js"></script>
@@ -15,6 +22,7 @@
     <p id="status" role="status">Loading…</p>
     <button id="connect" hidden>Try Again</button>
     <button id="scan" hidden>Scan Pairing Code</button>
+    <p id="install-tip" hidden>Tip: tap Share, then <strong>Add to Home Screen</strong>, and pair from the Home Screen app. It keeps its own pairing, separate from Safari.</p>
   </main>
   <div id="scanner" hidden>
     <video id="camera" playsinline muted></video>
@@ -22,7 +30,15 @@
     <button id="scan-cancel">Cancel</button>
   </div>
   <p id="stats" hidden></p>
-  <button id="quality" hidden aria-label="Picture: Sharp. Tap for Fast">Sharp</button>
+  <div id="topbar" hidden>
+    <button id="zoom-reset" hidden aria-label="Reset zoom">1×</button>
+    <span class="spacer"></span>
+    <button id="copy" hidden aria-label="Copy what's selected on the Mac to this phone">Copy</button>
+    <button id="paste" hidden aria-label="Paste this phone's clipboard on the Mac">Paste</button>
+    <button id="quality" aria-label="Picture: Sharp. Tap for Fast">Sharp</button>
+    <button id="disconnect" aria-label="Disconnect">✕</button>
+  </div>
+  <p id="toast" role="status" hidden></p>
   <textarea id="keyboard-input" aria-label="Type on the Mac" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
   <nav id="toolbar" aria-label="Mac controls" hidden>
     <button data-action="keyboard" aria-label="Show keyboard">Type</button>
@@ -39,6 +55,19 @@
     <button data-key="ArrowRight" aria-label="Right arrow">→</button>
     <button data-key="Backspace" aria-label="Delete">⌫</button>
     <button data-key="Enter" aria-label="Return">⏎</button>
+    <button data-action="fn" aria-pressed="false" aria-label="Function keys">Fn</button>
+    <button class="fn-key" data-key="F1" hidden>F1</button>
+    <button class="fn-key" data-key="F2" hidden>F2</button>
+    <button class="fn-key" data-key="F3" hidden>F3</button>
+    <button class="fn-key" data-key="F4" hidden>F4</button>
+    <button class="fn-key" data-key="F5" hidden>F5</button>
+    <button class="fn-key" data-key="F6" hidden>F6</button>
+    <button class="fn-key" data-key="F7" hidden>F7</button>
+    <button class="fn-key" data-key="F8" hidden>F8</button>
+    <button class="fn-key" data-key="F9" hidden>F9</button>
+    <button class="fn-key" data-key="F10" hidden>F10</button>
+    <button class="fn-key" data-key="F11" hidden>F11</button>
+    <button class="fn-key" data-key="F12" hidden>F12</button>
   </nav>
 </body>
 </html>

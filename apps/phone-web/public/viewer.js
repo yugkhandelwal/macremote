@@ -11,12 +11,27 @@ const panel = document.querySelector('#panel');
 const status = document.querySelector('#status');
 const button = document.querySelector('#connect');
 const scanButton = document.querySelector('#scan');
+const installTip = document.querySelector('#install-tip');
 const statsLine = document.querySelector('#stats');
 const qualityButton = document.querySelector('#quality');
+const topbar = document.querySelector('#topbar');
+const copyButton = document.querySelector('#copy');
+const pasteButton = document.querySelector('#paste');
+const zoomReset = document.querySelector('#zoom-reset');
+const toastLine = document.querySelector('#toast');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let peer = null;
 let room = null;
+/** Set by the Disconnect button: stop reconnecting until the person taps Connect. */
+let stopped = false;
+/** Set when the network changes or the app comes back to the screen: reconnect now if the video is down. */
+let nudged = false;
+let connectedAt = 0;
+/** Set when the app returns to the screen, so time spent in the background isn't taken for a frozen picture. */
+let stallReset = false;
+/** The Mac's owner clicked Disconnect: don't reconnect by ourselves. */
+let endedByMac = false;
 let viewOnly = false;
 let viewOnlyReason = 'View only · ';
 let inputChannel = null;
@@ -45,11 +60,130 @@ const controls = createControls({
   toolbar: document.querySelector('#toolbar'),
   keyboardInput: document.querySelector('#keyboard-input'),
   modeButton: document.querySelector('#mode'),
+  onZoom: scale => { zoomReset.hidden = scale === 1; },
   onMode: (control, why) => {
     viewOnly = !control;
+    copyButton.hidden = pasteButton.hidden = !control;
     viewOnlyReason = why === 'accessibility' ? 'View only until you allow MacRemote in Accessibility on your Mac · ' : 'View only · ';
   }
 });
+
+zoomReset.addEventListener('click', () => controls.resetZoom());
+
+let toastTimer = null;
+function toast(message) {
+  toastLine.textContent = message;
+  toastLine.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastLine.hidden = true; }, 2500);
+}
+
+// The top bar fades while unused so it covers less of the Mac's screen.
+let idleTimer = null;
+function wakeTopbar() {
+  topbar.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => topbar.classList.add('idle'), 3000);
+}
+topbar.addEventListener('pointerdown', wakeTopbar);
+
+// Clipboard: explicit taps only, because browsers allow clipboard access just after a tap.
+let clipboardRequests = new Map();
+let nextClipboardId = 1;
+
+function onChannelMessage({ data }) {
+  let message;
+  try { message = JSON.parse(data); } catch { return; }
+  if (message.t === 'clip' && clipboardRequests.has(message.id)) {
+    clipboardRequests.get(message.id)(message);
+    clipboardRequests.delete(message.id);
+  }
+}
+
+/** An error message from the Mac, safe to show as is. */
+class MacSays extends Error {}
+
+/** Asks the Mac for its clipboard text. With `copyFirst`, the Mac presses ⌘C first, copying what's selected. */
+function macClipboard(copyFirst = false) {
+  return new Promise((resolve, reject) => {
+    if (inputChannel?.readyState !== 'open') return reject(new MacSays('Not connected'));
+    const id = nextClipboardId++;
+    clipboardRequests.set(id, message => typeof message.s === 'string'
+      ? resolve(message) : reject(new MacSays(message.error ?? 'The Mac clipboard has no text')));
+    inputChannel.send(JSON.stringify({ t: 'clip-get', id, copy: copyFirst }));
+    setTimeout(() => clipboardRequests.delete(id) && reject(new MacSays('Your Mac did not answer')), 5000);
+  });
+}
+
+copyButton.addEventListener('click', async () => {
+  wakeTopbar();
+  // One tap: the Mac copies its current selection, then the text comes to this phone.
+  const reply = macClipboard(true);
+  try {
+    // Safari keeps the tap's permission only if the write starts now, with the text arriving later.
+    if (window.ClipboardItem && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/plain': reply.then(message => new Blob([message.s], { type: 'text/plain' }))
+      })]);
+    } else {
+      await navigator.clipboard.writeText((await reply).s);
+    }
+    toast((await reply).truncated ? 'Copied the first 32,000 characters from your Mac' : 'Copied from your Mac');
+  } catch (error) {
+    const fromMac = await reply.then(() => null, macError => macError);
+    toast(fromMac instanceof MacSays ? fromMac.message : 'Could not copy to this phone');
+  }
+});
+
+pasteButton.addEventListener('click', async () => {
+  wakeTopbar();
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    toast('Tap Paste when your phone asks, to send its clipboard');
+    return;
+  }
+  if (!text) return toast('Your phone\'s clipboard has no text');
+  if (inputChannel?.readyState !== 'open') return toast('Not connected');
+  inputChannel.send(JSON.stringify({ t: 'clip-set', s: text.slice(0, 32000), paste: true }));
+  toast(text.length > 32000 ? 'Pasted the first 32,000 characters on your Mac' : 'Pasted on your Mac');
+});
+
+document.querySelector('#disconnect').addEventListener('click', () => {
+  stopped = true;
+  peer?.close();
+  room?.close();
+});
+
+// After a network change or a return to the screen, don't wait for timeouts to notice the video is down.
+function nudge() {
+  if (!stopped && peer?.connectionState !== 'connected') nudged = true;
+}
+addEventListener('online', nudge);
+navigator.connection?.addEventListener?.('change', nudge);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  stallReset = true;
+  reloadIfUpdated();
+  nudge();
+});
+
+// iPhone resumes a Home Screen app or Safari tab without reloading it, so an open page could stay on an old
+// version for days. Check on returning to the screen, and every few minutes while not connected.
+async function deployedVersion() {
+  try {
+    return (await (await fetch('/version', { cache: 'no-store' })).json()).version;
+  } catch {
+    return null;
+  }
+}
+const loadedVersion = deployedVersion();
+async function reloadIfUpdated() {
+  const [loaded, now] = await Promise.all([loadedVersion, deployedVersion()]);
+  if (loaded && now && loaded !== now) location.reload();
+}
+setInterval(() => { if (!panel.hidden) reloadIfUpdated(); }, 5 * 60 * 1000);
 
 /** An error the user has to act on; the page stops retrying. */
 class Stop extends Error {}
@@ -58,8 +192,11 @@ class Stop extends Error {}
 function show(message, offerScan = false) {
   panel.hidden = false;
   statsLine.hidden = true;
+  topbar.hidden = true;
   status.textContent = message;
   scanButton.hidden = !offerScan;
+  // In Safari (not the Home Screen app) on iPhone, suggest installing before pairing.
+  installTip.hidden = !(offerScan && navigator.standalone === false);
 }
 
 scanButton.addEventListener('click', async () => {
@@ -149,6 +286,7 @@ async function session(pairing) {
     connection.ondatachannel = ({ channel }) => {
       controls.attach(channel);
       inputChannel = channel;
+      channel.addEventListener('message', onChannelMessage);
       if (channel.readyState === 'open') sendQuality();
       else channel.addEventListener('open', sendQuality);
     };
@@ -170,10 +308,11 @@ async function session(pairing) {
     let ended = false;
     current.next(['ended']).then(() => { ended = true; }, () => {});
     await watch(connection, current, () => ended);
+    if (ended) endedByMac = true;
   } finally {
     controls.detach();
     inputChannel = null;
-    qualityButton.hidden = true;
+    clipboardRequests = new Map();
     connection?.close();
     if (peer === connection) peer = null;
     current.send({ t: 'bye' });
@@ -184,22 +323,40 @@ async function session(pairing) {
 async function watch(connection, current, ended) {
   let last = null;
   let notConnected = 0;
-  for (let second = 1; ; second++) {
-    await wait(1000);
-    if (ended() || ['failed', 'closed'].includes(connection.connectionState)) return;
+  let wasConnected = false;
+  let stalledFor = 0;
+  nudged = false;
+  stallReset = false;
+  for (let tick = 1; ; tick++) {
+    await wait(500);
+    if (stopped || ended() || ['failed', 'closed'].includes(connection.connectionState)) return;
     if (connection.connectionState !== 'connected') {
-      if (second > 3) show('Reconnecting…');
-      if (++notConnected > 20) return;
+      // Once the video has played, a drop of 4 seconds (or a network change) means starting over is faster
+      // than waiting: the Mac accepts the same phone again straight away.
+      notConnected += 0.5;
+      if (wasConnected && notConnected >= 1.5) show('Reconnecting…');
+      if (nudged || notConnected >= (wasConnected ? 4 : 15)) return;
       continue;
     }
     notConnected = 0;
+    if (!wasConnected) connectedAt = Date.now();
+    wasConnected = true;
+    if (tick % 2) continue;
+    const second = tick / 2;
     const reports = [...(await connection.getStats()).values()];
     const inbound = reports.find(report => report.type === 'inbound-rtp' && report.kind === 'video');
     const pairReport = reports.find(report => report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded');
     if (!inbound?.framesDecoded) continue;
+    // The Mac sends at least five frames a second, even when the screen is still. No new frame for
+    // 3 seconds means the connection is gone, even if WebRTC hasn't noticed yet.
+    if (stallReset) stallReset = false, stalledFor = 0;
+    else if (last && inbound.framesDecoded === last.framesDecoded) stalledFor += 1;
+    else stalledFor = 0;
+    if (stalledFor >= 3) return;
+    if (!panel.hidden) wakeTopbar();
     panel.hidden = true;
     statsLine.hidden = false;
-    qualityButton.hidden = false;
+    topbar.hidden = false;
     if (last) {
       const seconds = (inbound.timestamp - last.timestamp) / 1000;
       const perFrame = (total, count) => {
@@ -218,7 +375,9 @@ async function watch(connection, current, ended) {
         processMs: perFrame('totalProcessingDelay', 'framesDecoded'),
         route: pairReport ? `${candidate(pairReport.localCandidateId)}-${candidate(pairReport.remoteCandidateId)}` : '?'
       };
-      statsLine.textContent = `${viewOnly ? viewOnlyReason : ''}${stats.width} × ${stats.height} · ${stats.fps} fps · ${(stats.kbps / 1000).toFixed(1)} Mbps`;
+      const elapsed = Math.floor((Date.now() - connectedAt) / 1000);
+      const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+      statsLine.textContent = `${viewOnly ? viewOnlyReason : ''}${clock} · ${stats.width} × ${stats.height} · ${stats.fps} fps · ${(stats.kbps / 1000).toFixed(1)} Mbps`;
       if (second % 5 === 0) current.send({ t: 'stats', ...stats });
     }
     last = inbound;
@@ -227,6 +386,8 @@ async function watch(connection, current, ended) {
 
 async function main() {
   button.hidden = true;
+  stopped = false;
+  endedByMac = false;
   const link = parsePairingLink(location.hash);
   if (link) {
     try {
@@ -244,18 +405,26 @@ async function main() {
     return;
   }
   for (;;) {
+    let failed = false;
     try {
       await session(pairing);
     } catch (error) {
+      failed = true;
       if (error instanceof Stop) {
         show(error.message, true);
         button.textContent = 'Try Again';
         button.hidden = false;
         return;
       }
-      show('Can\'t reach your Mac. Trying again…', true);
+      if (!stopped) show('Can\'t reach your Mac. Trying again…', true);
     }
-    await wait(2000);
+    if (stopped || endedByMac) {
+      show(endedByMac ? 'Your Mac ended the session.' : 'Disconnected.');
+      button.textContent = 'Connect';
+      button.hidden = false;
+      return;
+    }
+    await wait(failed ? 1500 : 300);
   }
 }
 

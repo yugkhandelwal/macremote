@@ -24,4 +24,4 @@ From Phase 3 the phone page and relay are served over HTTPS from Cloudflare, rep
 
 From Phase 2 an approved phone can click and type as the owner. Control needs a separate **Allow Control** choice and the macOS Accessibility grant. Input exists only for the live connection and is released when it ends, and messages are size- and rate-limited. Anyone who gets control can do anything the signed-in user can, so approve only your own phone.
 
-The relay forwards only connection setup. Screen, input, and future clipboard and file data never pass through it.
+Clipboard text moves only when the owner taps Copy or Paste on a phone allowed to control the Mac, at most 32,000 characters, over the encrypted data channel. The Mac never pushes its clipboard by itself. The relay forwards only connection setup. Screen, input, and future clipboard and file data never pass through it.

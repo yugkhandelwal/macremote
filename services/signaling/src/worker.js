@@ -8,6 +8,10 @@ import {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // The deployed version, so an open phone page can tell when to reload itself.
+    if (url.pathname === '/version') {
+      return Response.json({ version: env.VERSION?.id || 'dev' }, { headers: { 'Cache-Control': 'no-store' } });
+    }
     const route = parseRoute(url.pathname);
     if (!route) return new Response('Not found', { status: 404 });
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {

@@ -1,6 +1,6 @@
 # MacRemote
 
-Personal Mac remote-control app, in Phase 3: a paired iPhone views and controls the Mac from any network. See `docs/phase-3-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+Personal Mac remote-control app. Phase 4 is done: a paired iPhone views and controls the Mac from any network, as a Home Screen app with clipboard, zoom and quick reconnects. See `docs/phase-4-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
 
 ## Layout
 
@@ -27,12 +27,12 @@ defaults write com.yugkhandelwal.MacRemote ServerURL https://macremote.<your-sub
 
 The project signs with **MacRemote Local Signing**, a self-signed certificate in your login keychain. Create it once with `tools/make-signing-cert.sh`. A stable signature keeps macOS's Screen Recording and Accessibility permissions across rebuilds; ad hoc signing loses them on every build.
 
-Command-line build:
+Command-line build (into Xcode's own build folder, so Xcode and the command line run the same copy):
 
 ```sh
 xcodebuild -project apps/mac-agent/MacRemote/MacRemote.xcodeproj \
   -scheme MacRemote -destination 'platform=macOS' \
-  -derivedDataPath .build/xcode build
+  build
 ```
 
 ## Relay and phone page

@@ -23,6 +23,13 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         return URL(string: value) ?? URL(string: "http://127.0.0.1:8787")!
     }
 
+    /// When this copy of the app was built, so it's easy to tell an old copy from a new one.
+    private static var buildTime: String {
+        let executable = Bundle.main.executableURL.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]) }
+        guard let date = executable?.contentModificationDate else { return "build time unknown" }
+        return "Built " + date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+    }
+
     static func main() {
         let app = NSApplication.shared
         let delegate = MacRemoteApp()
@@ -38,7 +45,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         title.frame = NSRect(x: 24, y: 300, width: 420, height: 36)
         content.addSubview(title)
 
-        let subtitle = NSTextField(labelWithString: "Phase 3 · Use your Mac from anywhere")
+        let subtitle = NSTextField(labelWithString: "Phase 4 · Use your Mac from anywhere · \(Self.buildTime)")
         subtitle.frame = NSRect(x: 24, y: 276, width: 420, height: 22)
         content.addSubview(subtitle)
 
