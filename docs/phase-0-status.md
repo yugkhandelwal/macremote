@@ -6,7 +6,7 @@
 - Local phone web scaffold and localhost signaling hello protocol, with automated Node tests.
 - Initial architecture, threat model, cost, test matrix, and ADR documentation.
 - CI workflow: Linux tests on push/PR and manual macOS build.
-- Private GitHub repository `yugkhandelwal/macremote`; first foundation workflow passed.
+- GitHub repository `yugkhandelwal/macremote`; first foundation workflow passed.
 - Fresh GitHub clone built the Xcode app and passed both Node test suites. The latest GitHub foundation workflow passed.
 - The shared Xcode project was opened and the MacRemote status window launched successfully on this Mac.
 - ScreenCaptureKit captured one 1512 × 982 frame. Accessibility permission was granted, and the explicit one-pixel CGEvent probe reported success.
@@ -20,6 +20,6 @@
 - Record the phone's decoded-frame count, latency, and Mac CPU use, and find why the second run reached only about 7 fps. Then test Chrome.
 - Encode captured frames with WebRTC, now that the synthetic video path is validated.
 - Record the exact iOS/browser versions and Mac display configuration in `docs/test-matrix.md`.
-- Confirm the account's GitHub Actions billing cap or usage alert so private-repo workflows remain within the ₹0 budget.
+- Confirm the account's GitHub Actions billing cap or usage alert so workflows remain within the ₹0 budget.
 
 Phase 0 is **not complete** until these gates are passed. The current software cannot yet control the Mac.

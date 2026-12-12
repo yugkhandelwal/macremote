@@ -18,7 +18,7 @@ MacRemote lets a paired phone view and control a powered-on, online Mac from ano
 
 **Version 1 exclusions from the source plan:** Windows and Linux hosts, multi-user management, and waking a fully sleeping or powered-off Mac over the internet. **Later options:** Mac audio, microphone passthrough, virtual phone-shaped display, native phone apps, multiple monitors, session recording, view-only links, and an always-on wake helper.
 
-The source plan calls for a **₹0 stack** and eventual free/open-source release. Treat zero cost as a constraint to validate, especially for TURN relay bandwidth, rather than a guaranteed property. Start the personal project in a **private GitHub repository**; publishing the code and choosing an open-source license are separate release steps.
+The source plan calls for a **₹0 stack** and eventual free/open-source release. Treat zero cost as a constraint to validate, especially for TURN relay bandwidth, rather than a guaranteed property. The project lives in a public GitHub repository; choosing an open-source license is a separate release step.
 
 **Positioning carried from the source plan:** Chrome Remote Desktop, TeamViewer, AnyDesk, Splashtop, RemotePC, Jump Desktop, Screens, Workbench, ReMac, Remote Mac, Single Remote, and Overhand are comparison points; Termius and Blink Shell cover terminal-only access. The proposed advantages are a phone-first control layout, single-window capture, optional phone-shaped display, peer-to-peer encrypted transport with self-hostable relay, built-in files and clipboard, and free/open-source availability. Validate these claims during benchmarking: some competitors may have changed since the source plan was written. The project also serves as a learning and portfolio exercise in real-time networking, macOS systems programming, security, and full-stack development.
 
@@ -33,13 +33,13 @@ The source plan calls for a **₹0 stack** and eventual free/open-source release
 | Feasibility | Run tiny experiments for ScreenCaptureKit capture, VideoToolbox H.264 output, WebRTC native peer integration, CGEvent injection, and phone-browser playback. | The architecture choice is backed by a working local video and input spike. |
 | Threat model | Document assets (screen, input, clipboard, files, device keys), attacker abilities (stolen QR, hostile signaling server, lost phone, malicious file path), and trust boundaries. | Security controls in §7 map to concrete threats. |
 | Cost | Set a monthly budget of ₹0, usage alerts, and a relay bandwidth cap. Check the selected providers' current free-tier terms before committing. | A cost sheet names hosting, signaling, STUN/TURN, domains, CI, and expected usage. |
-| Legal/distribution | Keep the repo private while it contains personal settings or test recordings. Before a public release, select a license, check bundled WebRTC/library licenses, and remove private addresses and captures. | Public release checklist is complete. |
+| Legal/distribution | Keep personal settings and test recordings out of the repo. Before a public release, select a license, check bundled WebRTC/library licenses, and remove private addresses and captures. | Public release checklist is complete. |
 
 **Minimum proof-of-concept gate:** Stream an H.264-encoded Mac display to the actual target phone browser over local Wi-Fi, with measured latency and CPU use. The original plan names a Swift WebRTC package, but library packaging, binary size, codec handoff, and maintenance must be verified before committing to that integration. If that native binding fails, evaluate another maintained WebRTC binding or a small native bridge, then record the decision in `docs/adr/`.
 
 ## 3. GitHub and development foundation
 
-Create a **private** GitHub repository named `macremote` (or another available name) with one monorepo. Keep source, protocol definitions, tests, and deployment documentation together:
+Create a GitHub repository named `macremote` (or another available name) with one monorepo. Keep source, protocol definitions, tests, and deployment documentation together:
 
 ```text
 macremote/
@@ -175,7 +175,7 @@ Future backlog from the source plan: multi-monitor/display picker, audio and mic
 ## 11. First ten concrete tasks
 
 1. Record actual Mac/phone/browser versions and write the support matrix.
-2. Create the private GitHub monorepo and add the files in §3.
+2. Create the GitHub monorepo and add the files in §3.
 3. Install and verify Xcode, Git, Node.js, and the package manager.
 4. Write `docs/architecture.md`, `docs/threat-model.md`, and initial protocol messages.
 5. Create a Swift app spike that captures one ScreenCaptureKit frame with the correct permission flow.
