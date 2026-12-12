@@ -104,7 +104,7 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 **New in 0.7.0:** the Mac's key moves into its Secure Enclave (no more keychain password prompts), pairing shows a matching code on both screens, a banner and ⌃⌥⌘D show and end a session on the Mac, and the phone app gets a new layout for portrait and landscape, a ••• menu with volume, brightness and music controls, working Delete and Return while typing, and an optional Face ID lock. After updating from 0.6.0, pair your phone once more.
 
-The repository is private, so the download works for people signed in to GitHub with access to it. To give the app to someone without access, send them the DMG directly; see [docs/sharing.md](docs/sharing.md). Each release lists the file's SHA-256 checksum, so you can check a copy with `shasum -a 256 MacRemote.dmg`.
+Anyone can download it from the link above, or you can send someone the DMG directly; see [docs/sharing.md](docs/sharing.md). Each release lists the file's SHA-256 checksum, so you can check a copy with `shasum -a 256 MacRemote.dmg`.
 
 ### What you need
 

@@ -19,7 +19,7 @@ cp dist/MacRemote-<version>.dmg dist/MacRemote.dmg
 gh release create v<version> dist/MacRemote.dmg --title "MacRemote <version>" --notes "…"
 ```
 
-The link `releases/latest/download/MacRemote.dmg` always points to the newest release. While the repository is private, only people with access can download it, so send the file directly to everyone else.
+The link `releases/latest/download/MacRemote.dmg` always points to the newest release, and anyone can download from it.
 
 ## 2. Send the file
 
@@ -37,7 +37,7 @@ Avoid public posts. MacRemote isn't notarized by Apple, so it's meant for people
 Their Mac and iPhone need a relay to find each other. Choose one:
 
 - **Use yours (simplest).** Send them your relay address privately. Each Mac gets its own identity and its own pairings, so sharing a relay doesn't link your devices. The relay can't see anyone's screen, typing or files. It only passes the signed messages that start each connection, and the picture travels directly between their own phone and Mac. Cloudflare's free plan comfortably covers a few people.
-- **Their own.** They create a free Cloudflare account and deploy the relay from the source code (see `docs/install.md`). This needs Node.js and a copy of the repository. The GitHub repository is private, so you would have to give them access or send them the source.
+- **Their own.** They create a free Cloudflare account and deploy the relay from the source code (see `docs/install.md`). This needs Node.js and a copy of the repository. They can clone it from GitHub.
 
 ## 4. Send the setup guide
 
