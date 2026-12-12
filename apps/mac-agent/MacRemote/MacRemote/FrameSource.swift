@@ -1,6 +1,8 @@
 import CoreMedia
 import CoreVideo
+import ImageIO
 import ScreenCaptureKit
+import VideoToolbox
 
 protocol FrameSource: AnyObject {
     var onFrame: ((CVPixelBuffer) -> Void)? { get set }
@@ -9,6 +11,10 @@ protocol FrameSource: AnyObject {
     func stop() async
     /// Sharp sends the display's real pixels; otherwise half as many each way, which encodes about 20 ms faster.
     func setSharp(_ sharp: Bool) async
+    /// Switches what's shown, without restarting the stream. Returns a name for it.
+    func select(_ target: CaptureTarget) async throws -> String
+    /// Called when a shown window closes; capture has already gone back to the main display.
+    var onTargetChange: ((CaptureTarget, String) -> Void)? { get set }
 }
 
 /// Frames per second for capture and encoding. Halves the wait for the next frame compared with 30.
@@ -29,22 +35,28 @@ enum CaptureSize {
 final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     var onFrame: ((CVPixelBuffer) -> Void)?
     var onStop: ((Error?) -> Void)?
+    var onTargetChange: ((CaptureTarget, String) -> Void)?
     private let queue = DispatchQueue(label: "MacRemote.capture", qos: .userInteractive)
+    private let frame: TargetFrame
     private var stream: SCStream?
     private var timer: DispatchSourceTimer?
     private var latest: CVPixelBuffer?
     private var latestSent = DispatchTime.now()
+    private var ticks = 0
     private var configuration: SCStreamConfiguration?
     private var pixels = (width: 0, height: 0)
     private var sharp = true
+    private(set) var target: CaptureTarget
+    private var switching = false
+
+    init(target: CaptureTarget, frame: TargetFrame) {
+        self.target = target
+        self.frame = frame
+    }
 
     func start() async throws {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() })
-            ?? content.displays.first else { throw CapabilityProbeError.noDisplay }
-        // Capture real pixels, not points, so text is as sharp on the phone as on the Mac.
-        let mode = CGDisplayCopyDisplayMode(display.displayID)
-        pixels = (mode?.pixelWidth ?? display.width, mode?.pixelHeight ?? display.height)
+        let (filter, name) = try await makeFilter(for: target)
+        _ = name
         let configuration = SCStreamConfiguration()
         let size = captureSize()
         configuration.width = size.width
@@ -53,21 +65,21 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         configuration.showsCursor = true
         configuration.queueDepth = 5
-        let stream = SCStream(
-            filter: SCContentFilter(display: display, excludingWindows: []),
-            configuration: configuration, delegate: self
-        )
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         try await stream.startCapture()
         self.stream = stream
         self.configuration = configuration
 
         // ScreenCaptureKit sends nothing while the screen is still, so repeat the last frame
-        // to let a new viewer, or one that lost packets, get a picture.
+        // to let a new viewer, or one that lost packets, get a picture. Once a second, follow a shown window.
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 0.2, repeating: 0.2)
         timer.setEventHandler { [weak self] in
-            guard let self, let latest = self.latest,
+            guard let self else { return }
+            self.ticks += 1
+            if self.ticks % 5 == 0 { self.followWindow() }
+            guard let latest = self.latest,
                   DispatchTime.now().uptimeNanoseconds - self.latestSent.uptimeNanoseconds > 180_000_000 else { return }
             self.send(latest)
         }
@@ -81,6 +93,73 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         try? await stream?.stopCapture()
         stream = nil
         queue.sync { latest = nil }
+    }
+
+    func select(_ target: CaptureTarget) async throws -> String {
+        let (filter, name) = try await makeFilter(for: target)
+        guard let stream, let configuration else { throw CapabilityProbeError.noDisplay }
+        switching = true
+        defer { switching = false }
+        self.target = target
+        let size = captureSize()
+        configuration.width = size.width
+        configuration.height = size.height
+        try await stream.updateContentFilter(filter)
+        try await stream.updateConfiguration(configuration)
+        if case let .window(id) = target { CaptureSources.raise(id) }
+        return name
+    }
+
+    /// Builds the filter for a target and records its on-screen frame and pixel size.
+    private func makeFilter(for target: CaptureTarget) async throws -> (SCContentFilter, String) {
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        switch target {
+        case let .display(id):
+            guard let display = content.displays.first(where: { $0.displayID == id })
+                ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else {
+                throw CapabilityProbeError.noDisplay
+            }
+            // Capture real pixels, not points, so text is as sharp on the phone as on the Mac.
+            let mode = CGDisplayCopyDisplayMode(display.displayID)
+            pixels = (mode?.pixelWidth ?? display.width, mode?.pixelHeight ?? display.height)
+            frame.current = CGDisplayBounds(display.displayID)
+            return (SCContentFilter(display: display, excludingWindows: []), CaptureSources.displayName(display.displayID))
+        case let .window(id):
+            guard let window = content.windows.first(where: { $0.windowID == id }) else {
+                throw RemoteController.Failure("That window has closed")
+            }
+            let rect = CaptureSources.windowFrame(id) ?? window.frame
+            setWindowPixels(rect)
+            frame.current = rect
+            let app = window.owningApplication?.applicationName ?? "Window"
+            let title = window.title.flatMap { $0.isEmpty ? nil : $0 }
+            return (SCContentFilter(desktopIndependentWindow: window), title.map { "\(app) — \($0)" } ?? app)
+        }
+    }
+
+    private func setWindowPixels(_ rect: CGRect) {
+        let scale = CaptureSources.scale(for: rect)
+        pixels = (Int(rect.width * scale), Int(rect.height * scale))
+    }
+
+    /// Keeps input mapped to a shown window as it moves or resizes, and goes back to the display if it closes.
+    private func followWindow() {
+        guard case let .window(id) = target, !switching else { return }
+        guard let rect = CaptureSources.windowFrame(id) else {
+            Task {
+                let target = CaptureTarget.mainDisplay
+                if let name = try? await self.select(target) { self.onTargetChange?(target, name) }
+            }
+            return
+        }
+        let old = frame.current
+        frame.current = rect
+        guard rect.size != old.size, let stream, let configuration else { return }
+        setWindowPixels(rect)
+        let size = captureSize()
+        configuration.width = size.width
+        configuration.height = size.height
+        Task { try? await stream.updateConfiguration(configuration) }
     }
 
     private func send(_ buffer: CVPixelBuffer) {
@@ -123,6 +202,18 @@ extension ScreenSource {
 final class SyntheticSource: FrameSource, @unchecked Sendable {
     var onFrame: ((CVPixelBuffer) -> Void)?
     var onStop: ((Error?) -> Void)?
+    var onTargetChange: ((CaptureTarget, String) -> Void)?
+    /// Test mode records the choice but keeps drawing bars.
+    private(set) var target = CaptureTarget.mainDisplay
+
+    func select(_ target: CaptureTarget) async throws -> String {
+        self.target = target
+        print("source \(target.id)")
+        return target == .mainDisplay ? Self.displayName : Self.windowNames[target.id] ?? "Window \(target.id)"
+    }
+    /// Names test mode shows for its pretend display and windows.
+    static let displayName = "Built-in Display"
+    static let windowNames = ["w:4242": "Launch plan.txt", "w:4243": "MacRemote Demo"]
     private let queue = DispatchQueue(label: "MacRemote.synthetic", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private var frame = 0
@@ -140,6 +231,35 @@ final class SyntheticSource: FrameSource, @unchecked Sendable {
     private var size = CaptureSize.fit(width: 3024, height: 1964)
     private var lastMarker = false
     private var lastSent = DispatchTime.now()
+    /// MACREMOTE_TEST_IMAGE: send this picture instead of bars, for demos and screenshots.
+    private static let demoImage: CGImage? = environment["MACREMOTE_TEST_IMAGE"].flatMap { path in
+        CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+    }
+    private var demoCache: (width: Int, height: Int, buffer: CVPixelBuffer)?
+
+    /// The demo picture as an NV12 frame at the current size, made once per size.
+    private func demoFrame() -> CVPixelBuffer? {
+        guard let image = Self.demoImage else { return nil }
+        if let cache = demoCache, cache.width == size.width, cache.height == size.height { return cache.buffer }
+        var bgra: CVPixelBuffer?, nv12: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        CVPixelBufferCreate(kCFAllocatorDefault, size.width, size.height, kCVPixelFormatType_32BGRA, attributes, &bgra)
+        CVPixelBufferCreate(kCFAllocatorDefault, size.width, size.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attributes, &nv12)
+        guard let bgra, let nv12 else { return nil }
+        CVPixelBufferLockBaseAddress(bgra, [])
+        if let context = CGContext(data: CVPixelBufferGetBaseAddress(bgra), width: size.width, height: size.height, bitsPerComponent: 8,
+                                   bytesPerRow: CVPixelBufferGetBytesPerRow(bgra), space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        }
+        CVPixelBufferUnlockBaseAddress(bgra, [])
+        var session: VTPixelTransferSession?
+        VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &session)
+        guard let session, VTPixelTransferSessionTransferImage(session, from: bgra, to: nv12) == noErr else { return nil }
+        demoCache = (size.width, size.height, nv12)
+        return nv12
+    }
 
     func start() async throws {
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
@@ -165,6 +285,11 @@ final class SyntheticSource: FrameSource, @unchecked Sendable {
         }
         lastMarker = markerNow
         lastSent = DispatchTime.now()
+        if let demo = demoFrame() {
+            frame += 1
+            onFrame?(demo)
+            return
+        }
         var created: CVPixelBuffer?
         CVPixelBufferCreate(
             kCFAllocatorDefault, size.width, size.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,

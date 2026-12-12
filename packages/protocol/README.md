@@ -27,6 +27,9 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 | Phone → Mac | `clip-get {id, copy}` | Copy tap: ask for the Mac clipboard's text. With `copy`, the Mac first presses ⌘C and waits up to a second for the clipboard to change, so one tap copies the current selection. Control-mode phones only. |
 | Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
 | Phone → Mac | `clip-set {s, paste}` | Paste tap: set the Mac clipboard to `s` (at most 32,000 characters); with `paste`, also press ⌘V. Control-mode phones only. |
+| Phone → Mac | `sources` | Screen button (Phase 6): list what the Mac can show. Reply `sources {current, list: [{id, kind, name, detail}]}`, where `kind` is `display` or `window` and `id` looks like `d:1` or `w:4242`; or `sources {error}`. Windows are listed if they're on screen, at least 200 × 150 points, and not MacRemote's own. |
+| Phone → Mac | `source {id}` | Show that display or window. Reply `source {id, name}`, or `source {error}`. Choosing a window also brings it to the front, and pointer input then maps onto that window. |
+| Mac → phone | `source {name, reason: "closed"}` | The window being shown closed; the Mac went back to the main display. |
 
 ## Files channel (Phase 5)
 

@@ -16,6 +16,13 @@
 		A00100000000000000000040 /* SharedFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000040 /* SharedFolders.swift */; };
 		A00100000000000000000041 /* FileLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000041 /* FileLink.swift */; };
 		A00100000000000000000042 /* ActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000042 /* ActivityLog.swift */; };
+		A00100000000000000000050 /* CaptureTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000050 /* CaptureTarget.swift */; };
+		A00100000000000000000051 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000051 /* AppSettings.swift */; };
+		A00100000000000000000052 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000052 /* AppModel.swift */; };
+		A00100000000000000000053 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000053 /* HomeView.swift */; };
+		A00100000000000000000054 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000054 /* SetupView.swift */; };
+		A00100000000000000000055 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000055 /* SettingsView.swift */; };
+		A00100000000000000000070 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000070 /* AppIcon.icns */; };
 		A00100000000000000000011 /* RemoteController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000011 /* RemoteController.swift */; };
 		A00100000000000000000012 /* Identity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000012 /* Identity.swift */; };
 		A00100000000000000000013 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000013 /* RelayClient.swift */; };
@@ -31,6 +38,13 @@
 		A00200000000000000000040 /* SharedFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolders.swift; sourceTree = "<group>"; };
 		A00200000000000000000041 /* FileLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLink.swift; sourceTree = "<group>"; };
 		A00200000000000000000042 /* ActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLog.swift; sourceTree = "<group>"; };
+		A00200000000000000000050 /* CaptureTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTarget.swift; sourceTree = "<group>"; };
+		A00200000000000000000051 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		A00200000000000000000052 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		A00200000000000000000053 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		A00200000000000000000054 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		A00200000000000000000055 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A00200000000000000000070 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		A00200000000000000000011 /* RemoteController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteController.swift; sourceTree = "<group>"; };
 		A00200000000000000000012 /* Identity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Identity.swift; sourceTree = "<group>"; };
 		A00200000000000000000013 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
@@ -68,6 +82,13 @@
 				A00200000000000000000040 /* SharedFolders.swift */,
 				A00200000000000000000041 /* FileLink.swift */,
 				A00200000000000000000042 /* ActivityLog.swift */,
+				A00200000000000000000050 /* CaptureTarget.swift */,
+				A00200000000000000000051 /* AppSettings.swift */,
+				A00200000000000000000052 /* AppModel.swift */,
+				A00200000000000000000053 /* HomeView.swift */,
+				A00200000000000000000054 /* SetupView.swift */,
+				A00200000000000000000055 /* SettingsView.swift */,
+				A00200000000000000000070 /* AppIcon.icns */,
 				A00200000000000000000011 /* RemoteController.swift */,
 				A00200000000000000000008 /* FrameSource.swift */,
 			);
@@ -145,6 +166,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A00100000000000000000070 /* AppIcon.icns in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -164,6 +186,12 @@
 				A00100000000000000000040 /* SharedFolders.swift in Sources */,
 				A00100000000000000000041 /* FileLink.swift in Sources */,
 				A00100000000000000000042 /* ActivityLog.swift in Sources */,
+				A00100000000000000000050 /* CaptureTarget.swift in Sources */,
+				A00100000000000000000051 /* AppSettings.swift in Sources */,
+				A00100000000000000000052 /* AppModel.swift in Sources */,
+				A00100000000000000000053 /* HomeView.swift in Sources */,
+				A00100000000000000000054 /* SetupView.swift in Sources */,
+				A00100000000000000000055 /* SettingsView.swift in Sources */,
 				A00100000000000000000011 /* RemoteController.swift in Sources */,
 				A00100000000000000000008 /* FrameSource.swift in Sources */,
 			);

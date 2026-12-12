@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import IOKit.pwr_mgt
 import WebRTC
 
 /// Keeps this Mac reachable through the relay, pairs phones, and runs one signed session at a time.
@@ -12,12 +13,26 @@ final class RemoteController {
 
     struct PairingRequest { let name: String }
 
+    /// What the window shows about the current session.
+    struct SessionSummary: Equatable {
+        let phoneName: String
+        var control: Bool
+        let started: Date
+        var showing: String
+        var route: String?
+        var waitingForAccess: Bool
+    }
+
     var onStatus: (String) -> Void = { _ in }
     var onState: (State) -> Void = { _ in }
     /// Shows a pairing link, or nil to hide it.
     var onPairingLink: (String?) -> Void = { _ in }
     /// Asks the owner whether to pair this phone. Returns nil to refuse, or whether to allow control.
     var approvePairing: (String) async -> Bool? = { _ in nil }
+    /// The current session's details, or nil when no phone is connected.
+    var onSession: (SessionSummary?) -> Void = { _ in }
+    /// The paired phones or shared folders changed.
+    var onListsChanged: () -> Void = {}
 
     enum State: Equatable { case off, connecting, ready, inSession(String) }
 
@@ -25,9 +40,14 @@ final class RemoteController {
     let folders = SharedFolders(file: Storage.folder.appending(path: "shared-folders.json"))
     let log = ActivityLog(file: Storage.folder.appending(path: "activity.log"))
     /// A session ends after this long without any input or file activity from the phone.
-    private let idleLimit: TimeInterval = ProcessInfo.processInfo.environment["MACREMOTE_IDLE_SECONDS"].flatMap(Double.init) ?? 30 * 60
+    private var idleLimit: TimeInterval {
+        ProcessInfo.processInfo.environment["MACREMOTE_IDLE_SECONDS"].flatMap(Double.init) ?? Double(AppSettings.shared.idleMinutes * 60)
+    }
+    private var sleepAssertion: IOPMAssertionID = 0
+    private var wakeObserver: NSObjectProtocol?
+    private var reconnectSoon = false
     private let identity: MacIdentity
-    private let server: URL
+    private(set) var server: URL
     private let testMode: Bool
     private let factory = RTCPeerConnectionFactory(encoderFactory: SharpEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
     private var loop: Task<Void, Never>?
@@ -42,6 +62,38 @@ final class RemoteController {
         identity = try MacIdentity.loadOrCreate()
         self.server = server
         self.testMode = testMode
+        // After sleep the relay connection is usually dead; reconnect at once instead of waiting for a retry.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) {
+            [weak self] _ in MainActor.assumeIsolated { self?.reconnectNow() }
+        }
+    }
+
+    /// Changes the relay address, reconnecting if remote access is on.
+    func setServer(_ url: URL) {
+        guard url != server else { return }
+        let wasOn = isOn
+        if wasOn { turnOff() }
+        server = url
+        if wasOn { turnOn() }
+    }
+
+    /// Drops the relay connection so the loop reconnects straight away.
+    func reconnectNow() {
+        guard isOn else { return }
+        reconnectSoon = true
+        relay?.close()
+    }
+
+    /// Keeps the Mac from idle-sleeping while remote access is on, if the owner wants that.
+    func updateSleepAssertion() {
+        let want = isOn && AppSettings.shared.keepAwake
+        if want, sleepAssertion == 0 {
+            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                        "MacRemote: remote access is on" as CFString, &sleepAssertion)
+        } else if !want, sleepAssertion != 0 {
+            IOPMAssertionRelease(sleepAssertion)
+            sleepAssertion = 0
+        }
     }
 
     var isOn: Bool { loop != nil }
@@ -51,6 +103,7 @@ final class RemoteController {
     func turnOn() {
         guard loop == nil else { return }
         state = .connecting
+        updateSleepAssertion()
         loop = Task {
             var delay = 1.0
             while !Task.isCancelled {
@@ -64,6 +117,10 @@ final class RemoteController {
                     onStatus("Can't reach the relay. Retrying… (\(error.localizedDescription))")
                 }
                 state = .connecting
+                if reconnectSoon {
+                    reconnectSoon = false
+                    delay = 1
+                }
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 30)
             }
@@ -78,6 +135,7 @@ final class RemoteController {
         relay = nil
         cancelPairing()
         state = .off
+        updateSleepAssertion()
         onStatus("Remote access is off")
     }
 
@@ -198,6 +256,7 @@ final class RemoteController {
             log.record("Paired \(name) (\(DeviceKey.id(for: raw).prefix(8))) with \(control ? "control" : "view only")")
             onStatus("Paired \(name)")
             onState(state)
+            onListsChanged()
         } catch {
             onStatus("Pairing failed: \(error.localizedDescription)")
             await reply(cid, ["t": "pair-denied", "reason": "error"])
@@ -209,6 +268,7 @@ final class RemoteController {
         if let phone = phones.phones.first(where: { $0.id == id }) { log.record("Removed \(phone.name) (\(id.prefix(8))); it can no longer connect") }
         try? phones.remove(id: id)
         onState(state)
+        onListsChanged()
     }
 
     // MARK: Sessions
@@ -262,6 +322,7 @@ final class RemoteController {
         if let phoneReason { ended["reason"] = phoneReason }
         Task { await reply(cid, ended) }
         if state != .off { state = relay == nil ? .connecting : .ready }
+        onSession(nil)
         if let reason { onStatus(reason) }
     }
 
@@ -269,11 +330,29 @@ final class RemoteController {
         let source: FrameSource
         if testMode {
             let synthetic = SyntheticSource()
+            session.frame.current = CGRect(x: 0, y: 0, width: 1512, height: 982)
             session.link.onInput = { synthetic.toggleMarker() }
             session.link.fakeClipboard = "Text from the test Mac"
             source = synthetic
         } else {
-            source = ScreenSource()
+            source = ScreenSource(target: .mainDisplay, frame: session.frame)
+        }
+        session.summary = SessionSummary(phoneName: session.phone.name, control: false, started: Date(),
+                                         showing: testMode ? SyntheticSource.displayName : CaptureSources.displayName(CGMainDisplayID()),
+                                         route: nil, waitingForAccess: false)
+        source.onTargetChange = { [weak self, weak session] _, name in
+            Task { @MainActor in
+                guard let self, let session else { return }
+                session.summary?.showing = name
+                if self.session === session { self.onSession(session.summary) }
+                session.link.notify(["t": "source", "name": name, "reason": "closed"])
+            }
+        }
+        session.link.onSourceRequest = { [weak self, weak session] message, reply in
+            Task { @MainActor in
+                guard let self, let session, self.session === session else { return }
+                await self.handleSourceRequest(message, session: session, source: source, reply: reply)
+            }
         }
         let videoSource = factory.videoSource(forScreenCast: true)
         let capturer = RTCVideoCapturer(delegate: videoSource)
@@ -361,7 +440,10 @@ final class RemoteController {
         }
         // Allowed control but missing the permission: control starts as soon as it is granted.
         var waitingForAccess = session.phone.control && !control
-        session.link.setMode(control: control ? InputController(dryRun: testMode) : nil, waitingForAccess: waitingForAccess)
+        session.link.setMode(control: control ? InputController(dryRun: testMode, frame: session.frame) : nil, waitingForAccess: waitingForAccess)
+        session.summary?.control = control
+        session.summary?.waitingForAccess = waitingForAccess
+        onSession(session.summary)
         try await peer.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: sdp))
 
         var lostFor = 0.0
@@ -373,7 +455,10 @@ final class RemoteController {
             if waitingForAccess, ticks % 8 == 0, AXIsProcessTrusted(), CapabilityProbe.controlWorks() {
                 waitingForAccess = false
                 control = true
-                session.link.setMode(control: InputController(dryRun: testMode))
+                session.link.setMode(control: InputController(dryRun: testMode, frame: session.frame))
+                session.summary?.control = true
+                session.summary?.waitingForAccess = false
+                onSession(session.summary)
                 onStatus("\(session.phone.name) is controlling this Mac")
             }
             switch peer.connectionState {
@@ -383,6 +468,8 @@ final class RemoteController {
                     announced = true
                     onStatus("\(session.phone.name) is \(control ? "controlling" : "viewing") this Mac")
                     let route = await self.route(peer)
+                    session.summary?.route = route
+                    onSession(session.summary)
                     log.record("Session started: \(session.phone.name) (\(session.phone.id.prefix(8))), \(control ? "control" : "view only"), \(route)")
                 }
             case .failed, .closed:
@@ -397,6 +484,41 @@ final class RemoteController {
     }
 
     private struct IdleTimeout: Error {}
+
+    /// The phone asked which displays and windows it can see, or chose one.
+    private func handleSourceRequest(_ message: [String: Any], session: Session, source: FrameSource,
+                                     reply: @escaping ([String: Any]) -> Void) async {
+        switch message["t"] as? String {
+        case "sources":
+            let current = (source as? ScreenSource)?.target ?? (source as? SyntheticSource)?.target ?? .mainDisplay
+            if testMode {
+                return reply(["t": "sources", "current": current.id, "list": [
+                    ["id": CaptureTarget.mainDisplay.id, "kind": "display", "name": SyntheticSource.displayName, "detail": "Main display"],
+                    ["id": "w:4242", "kind": "window", "name": SyntheticSource.windowNames["w:4242"]!, "detail": "TextEdit"],
+                    ["id": "w:4243", "kind": "window", "name": SyntheticSource.windowNames["w:4243"]!, "detail": "Finder"]
+                ]])
+            }
+            do {
+                let items = try await CaptureSources.list()
+                reply(["t": "sources", "current": current.id, "list": items.map(\.json)])
+            } catch {
+                reply(["t": "sources", "error": "Couldn't list windows: \(error.localizedDescription)"])
+            }
+        case "source":
+            guard let id = message["id"] as? String, let target = CaptureTarget(id: id) else { return }
+            do {
+                let name = try await source.select(target)
+                session.summary?.showing = name
+                onSession(session.summary)
+                log.record("\(session.phone.name) switched the picture to \(name)")
+                reply(["t": "source", "id": id, "name": name])
+            } catch {
+                reply(["t": "source", "id": id, "error": error.localizedDescription])
+            }
+        default:
+            break
+        }
+    }
 
     /// How the connection reached the phone, in words, for the activity log.
     private func route(_ peer: RTCPeerConnection) async -> String {
@@ -444,6 +566,8 @@ private final class Session {
     let link = InputLink()
     let clock = ActivityClock()
     let started = Date()
+    let frame = TargetFrame()
+    var summary: RemoteController.SessionSummary?
     var files: FileLink?
     var fileChannel: RTCDataChannel?
     /// The phone's own input counts from its latest stats, for diagnosing lost input.
@@ -516,6 +640,8 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     private var mode: Data?
     /// Test mode only: called for every input message, before it is handled.
     var onInput: (() -> Void)?
+    /// The phone asked for the list of displays and windows, or chose one. Reply with the closure.
+    var onSourceRequest: (([String: Any], @escaping ([String: Any]) -> Void) -> Void)?
     /// Called for every message from the phone, to keep the session from timing out.
     var onActivity: (() -> Void)?
     /// The phone chose Sharp (true) or Fast. Allowed in view-only sessions too.
@@ -546,6 +672,12 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         channel?.sendData(RTCDataBuffer(data: Data(message.utf8), isBinary: false))
     }
     private var open: RTCDataChannel?
+
+    /// Sends a message to the phone if the channel is open.
+    func notify(_ message: [String: Any]) {
+        guard let channel = lock.withLock({ open }), let json = try? JSONSerialization.data(withJSONObject: message) else { return }
+        channel.sendData(RTCDataBuffer(data: json, isBinary: false))
+    }
 
     /// Text clipboard, on the phone's explicit Copy or Paste tap. Only phones allowed to control the Mac may use it.
     private func handleClipboard(_ data: Data, channel: RTCDataChannel) {
@@ -632,6 +764,13 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         guard !buffer.isBinary else { return }
         lock.withLock { receivedCount += 1 }
         onActivity?()
+        if buffer.data.count < 512, buffer.data.starts(with: Data(#"{"t":"source"#.utf8)),
+           let message = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any] {
+            onSourceRequest?(message) { [weak channel] reply in
+                if let json = try? JSONSerialization.data(withJSONObject: reply) { channel?.sendData(RTCDataBuffer(data: json, isBinary: false)) }
+            }
+            return
+        }
         if buffer.data.count < 256_000, buffer.data.starts(with: Data(#"{"t":"clip"#.utf8)) {
             handleClipboard(buffer.data, channel: channel)
             return

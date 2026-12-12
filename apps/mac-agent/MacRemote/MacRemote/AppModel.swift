@@ -1,0 +1,252 @@
+import AppKit
+import CoreImage.CIFilterBuiltins
+import Observation
+import ServiceManagement
+
+/// Everything the windows and menu bar show, kept in step with `RemoteController`.
+@MainActor
+@Observable
+final class AppModel {
+    enum AccessState: Equatable {
+        case missing
+        /// Allowed in System Settings; not tested yet.
+        case allowed
+        case works
+        /// Listed as allowed, but macOS drops MacRemote's events (an entry made for an earlier build).
+        case ignored
+    }
+
+    @ObservationIgnored var settings = AppSettings.shared
+    private(set) var remote: RemoteController?
+    private(set) var startupError: String?
+    private(set) var state = RemoteController.State.off
+    private(set) var status = ""
+    private(set) var pairingLink: String?
+    private(set) var pairingExpires: Date?
+    private(set) var session: RemoteController.SessionSummary?
+    private(set) var phones: [PairedPhone] = []
+    private(set) var folders: [SharedFolder] = []
+    private(set) var screenAccess = false
+    private(set) var accessibility = AccessState.missing
+    private(set) var launchAtLogin = false
+    private(set) var relayCheck: (ok: Bool, text: String)?
+    private(set) var checkingRelay = false
+
+    /// Set by the app delegate: asks the owner to approve a phone.
+    @ObservationIgnored var approvePairing: (String) async -> Bool? = { _ in nil }
+
+    init() {
+        if let server = settings.server {
+            start(server: server)
+        }
+        refreshPermissions()
+        refreshLoginItem()
+    }
+
+    private func start(server: URL) {
+        do {
+            let remote = try RemoteController(server: server, testMode: AppSettings.testMode)
+            self.remote = remote
+            remote.onStatus = { [weak self] message in
+                self?.status = message
+                print(message)
+            }
+            remote.onState = { [weak self] state in self?.state = state }
+            remote.onPairingLink = { [weak self] link in
+                self?.pairingLink = link
+                self?.pairingExpires = link == nil ? nil : Date().addingTimeInterval(300)
+            }
+            remote.onSession = { [weak self] summary in self?.session = summary }
+            remote.onListsChanged = { [weak self] in self?.reloadLists() }
+            remote.approvePairing = { [weak self] name in await self?.approvePairing(name) ?? nil }
+            reloadLists()
+        } catch {
+            startupError = "Could not load this Mac's identity: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Remote access
+
+    var hasRelay: Bool { remote != nil }
+    var isOn: Bool { remote?.isOn ?? false }
+
+    func setRemoteAccess(_ on: Bool) {
+        guard let remote else { return }
+        if on { remote.turnOn() } else { remote.turnOff() }
+        state = remote.state
+    }
+
+    func pairPhone() {
+        if !isOn { setRemoteAccess(true) }
+        remote?.startPairing()
+    }
+
+    func cancelPairing() { remote?.cancelPairing() }
+    func disconnect() { remote?.endSession(reason: "Disconnected") }
+
+    func removePhone(_ phone: PairedPhone) {
+        remote?.removePhone(id: phone.id)
+        status = "Removed \(phone.name). It can't connect until you pair it again."
+    }
+
+    // MARK: Folders
+
+    func shareFolder(_ url: URL) {
+        guard let remote else { return }
+        do {
+            let folder = try remote.folders.add(url)
+            remote.log.record("Shared the folder \(folder.path)")
+            status = "Sharing “\(folder.name)” with phones that can control this Mac"
+        } catch {
+            status = error.localizedDescription
+        }
+        reloadLists()
+    }
+
+    func shareWholeMac() {
+        guard let remote else { return }
+        do {
+            try remote.folders.addWholeMac()
+            remote.log.record("Shared the whole Mac")
+            status = "The whole Mac is shared with phones that can control it"
+        } catch {
+            status = error.localizedDescription
+        }
+        reloadLists()
+    }
+
+    func stopSharing(_ folder: SharedFolder) {
+        guard let remote else { return }
+        try? remote.folders.remove(id: folder.id)
+        remote.log.record(folder.isWholeMac ? "Stopped sharing the whole Mac" : "Stopped sharing the folder \(folder.path)")
+        status = folder.isWholeMac ? "The whole Mac is no longer shared" : "Stopped sharing “\(folder.name)”"
+        reloadLists()
+    }
+
+    var sharesWholeMac: Bool { folders.contains(where: \.isWholeMac) }
+
+    private func reloadLists() {
+        phones = remote?.phones.phones ?? []
+        folders = remote?.folders.all ?? []
+    }
+
+    // MARK: Permissions
+
+    func refreshPermissions() {
+        screenAccess = CGPreflightScreenCaptureAccess()
+        let trusted = AXIsProcessTrusted()
+        if !trusted {
+            accessibility = .missing
+        } else if accessibility == .missing {
+            accessibility = .allowed
+        }
+    }
+
+    func requestScreenAccess() {
+        if !CGRequestScreenCaptureAccess() {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        }
+        refreshPermissions()
+    }
+
+    func requestAccessibility() {
+        if !CapabilityProbe.checkAccessibility() {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+        }
+        refreshPermissions()
+    }
+
+    /// Moves the pointer one point and back to see whether control really works.
+    func testControl() {
+        refreshPermissions()
+        guard accessibility != .missing else { return }
+        accessibility = CapabilityProbe.controlWorks() ? .works : .ignored
+    }
+
+    /// Quits and reopens MacRemote; macOS applies a new Screen Recording permission only after a relaunch.
+    func relaunch() {
+        let path = Bundle.main.bundleURL.path
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", path]
+        try? task.run()
+        NSApplication.shared.terminate(nil)
+    }
+
+    // MARK: Login item
+
+    func refreshLoginItem() {
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            status = "Couldn't change Open at Login: \(error.localizedDescription)"
+        }
+        refreshLoginItem()
+        if on, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
+
+    /// True when running from a build folder rather than Applications, where Open at Login is fragile.
+    var runsFromApplications: Bool { Bundle.main.bundleURL.path.hasPrefix("/Applications/") }
+
+    // MARK: Relay
+
+    func applyServer() {
+        guard let url = settings.server else {
+            relayCheck = (false, "Enter the relay's https:// address")
+            return
+        }
+        if let remote { remote.setServer(url) } else { start(server: url) }
+    }
+
+    func checkRelay() async {
+        guard let url = settings.server else {
+            relayCheck = (false, "Enter the relay's https:// address")
+            return
+        }
+        checkingRelay = true
+        defer { checkingRelay = false }
+        var request = URLRequest(url: url.appending(path: "version"), timeoutInterval: 6)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["version"] != nil else {
+                relayCheck = (false, "That address answered, but it isn't a MacRemote relay")
+                return
+            }
+            relayCheck = (true, "Relay reachable")
+            applyServer()
+        } catch {
+            relayCheck = (false, "Couldn't reach it: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Helpers
+
+    var logFile: URL? { remote?.log.file }
+
+    func openLog() {
+        guard let remote else { return }
+        if !FileManager.default.fileExists(atPath: remote.log.file.path) { remote.log.record("Activity log opened") }
+        NSWorkspace.shared.open(remote.log.file)
+    }
+
+    /// The app's own icon, read from the bundle so it shows even before the Finder's icon cache knows the app.
+    static let appIcon: NSImage = NSImage(named: "AppIcon") ?? NSApplication.shared.applicationIconImage
+
+    static func qrCode(_ text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)) else { return nil }
+        let image = NSImage(size: output.extent.size)
+        image.addRepresentation(NSCIImageRep(ciImage: output))
+        return image
+    }
+
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+}

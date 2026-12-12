@@ -5,6 +5,7 @@ import {
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
 import { createFiles } from '/files.js';
+import { createScreens } from '/screens.js';
 
 const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const video = document.querySelector('#video');
@@ -14,13 +15,14 @@ const button = document.querySelector('#connect');
 const scanButton = document.querySelector('#scan');
 const installTip = document.querySelector('#install-tip');
 const statsLine = document.querySelector('#stats');
-const qualityButton = document.querySelector('#quality');
+const qualityChoices = document.querySelectorAll('#quality [data-quality]');
 const topbar = document.querySelector('#topbar');
 const copyButton = document.querySelector('#copy');
 const pasteButton = document.querySelector('#paste');
 const zoomReset = document.querySelector('#zoom-reset');
 const toastLine = document.querySelector('#toast');
 const files = createFiles({ toast: message => toast(message) });
+const screens = createScreens({ toast: message => toast(message) });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let peer = null;
@@ -29,34 +31,33 @@ let room = null;
 let stopped = false;
 /** Set when the network changes or the app comes back to the screen: reconnect now if the video is down. */
 let nudged = false;
-let connectedAt = 0;
 /** Set when the app returns to the screen, so time spent in the background isn't taken for a frozen picture. */
 let stallReset = false;
 /** The Mac's owner clicked Disconnect: don't reconnect by ourselves. */
 let endedByMac = false;
 let endReason = null;
 let viewOnly = false;
-let viewOnlyReason = 'View only · ';
+let viewOnlyReason = 'View only';
 let inputChannel = null;
 // Sharp sends the Mac's full Retina pixels; Fast sends a quarter as many, for less delay on slow networks.
 let quality = localStorage.getItem('quality') === 'fast' ? 'fast' : 'sharp';
 
 function showQuality() {
-  const label = quality === 'sharp' ? 'Sharp' : 'Fast';
-  qualityButton.textContent = label;
-  qualityButton.setAttribute('aria-label', `Picture: ${label}. Tap for ${quality === 'sharp' ? 'Fast' : 'Sharp'}`);
+  for (const choice of qualityChoices) choice.setAttribute('aria-pressed', String(choice.dataset.quality === quality));
 }
 
 function sendQuality() {
   if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: quality }));
 }
 
-qualityButton.addEventListener('click', () => {
-  quality = quality === 'sharp' ? 'fast' : 'sharp';
-  localStorage.setItem('quality', quality);
-  showQuality();
-  sendQuality();
-});
+for (const choice of qualityChoices) {
+  choice.addEventListener('click', () => {
+    quality = choice.dataset.quality;
+    localStorage.setItem('quality', quality);
+    showQuality();
+    sendQuality();
+  });
+}
 showQuality();
 const controls = createControls({
   video,
@@ -67,7 +68,7 @@ const controls = createControls({
   onMode: (control, why) => {
     viewOnly = !control;
     copyButton.hidden = pasteButton.hidden = !control;
-    viewOnlyReason = why === 'accessibility' ? 'View only until you allow MacRemote in Accessibility on your Mac · ' : 'View only · ';
+    viewOnlyReason = why === 'accessibility' ? 'View only until you allow MacRemote in Accessibility on your Mac' : 'View only';
   }
 });
 
@@ -97,6 +98,7 @@ let nextClipboardId = 1;
 function onChannelMessage({ data }) {
   let message;
   try { message = JSON.parse(data); } catch { return; }
+  if (screens.handle(message)) return;
   if (message.t === 'clip' && clipboardRequests.has(message.id)) {
     clipboardRequests.get(message.id)(message);
     clipboardRequests.delete(message.id);
@@ -289,6 +291,7 @@ async function session(pairing) {
     connection.ondatachannel = ({ channel }) => {
       if (channel.label === 'files') return files.attach(channel);
       controls.attach(channel);
+      screens.attach(channel);
       inputChannel = channel;
       channel.addEventListener('message', onChannelMessage);
       if (channel.readyState === 'open') sendQuality();
@@ -316,6 +319,7 @@ async function session(pairing) {
   } finally {
     controls.detach();
     files.detach();
+    screens.detach();
     inputChannel = null;
     clipboardRequests = new Map();
     connection?.close();
@@ -344,7 +348,6 @@ async function watch(connection, current, ended) {
       continue;
     }
     notConnected = 0;
-    if (!wasConnected) connectedAt = Date.now();
     wasConnected = true;
     if (tick % 2) continue;
     const second = tick / 2;
@@ -360,7 +363,9 @@ async function watch(connection, current, ended) {
     if (stalledFor >= 3) return;
     if (!panel.hidden) wakeTopbar();
     panel.hidden = true;
-    statsLine.hidden = false;
+    // Only a view-only session shows a line here; the numbers go to the Mac's log, not the screen.
+    statsLine.hidden = !viewOnly;
+    statsLine.textContent = viewOnlyReason;
     topbar.hidden = false;
     if (last) {
       const seconds = (inbound.timestamp - last.timestamp) / 1000;
@@ -380,9 +385,6 @@ async function watch(connection, current, ended) {
         processMs: perFrame('totalProcessingDelay', 'framesDecoded'),
         route: pairReport ? `${candidate(pairReport.localCandidateId)}-${candidate(pairReport.remoteCandidateId)}` : '?'
       };
-      const elapsed = Math.floor((Date.now() - connectedAt) / 1000);
-      const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-      statsLine.textContent = `${viewOnly ? viewOnlyReason : ''}${clock} · ${stats.width} × ${stats.height} · ${stats.fps} fps · ${(stats.kbps / 1000).toFixed(1)} Mbps`;
       if (second % 5 === 0) current.send({ t: 'stats', ...stats, ...controls.inputStats() });
     }
     last = inbound;
@@ -426,6 +428,7 @@ async function main() {
     }
     if (stopped || endedByMac) {
       files.close();
+      screens.detach();
       show(!endedByMac ? 'Disconnected.'
         : endReason === 'idle' ? 'Your Mac ended the session after 30 minutes without use.' : 'Your Mac ended the session.');
       button.textContent = 'Connect';

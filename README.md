@@ -1,55 +1,172 @@
-# MacRemote
+<p align="center">
+  <img src="apps/phone-web/public/icons/icon-192.png" width="96" alt="MacRemote icon">
+</p>
 
-Personal Mac remote-control app. Phase 5 is in progress: besides viewing and controlling the Mac from any network, a paired iPhone with control can browse, download and upload files in folders the owner shares. See `docs/phase-5-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+<h1 align="center">MacRemote</h1>
 
-## Layout
+<p align="center">See and use your Mac from your iPhone, at home or anywhere with a connection.<br>
+A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subscriptions, no router changes.</p>
 
-- `apps/mac-agent/MacRemote/MacRemote.xcodeproj`: macOS AppKit app and native capability checks.
-- `apps/phone-web/public`: the phone page.
-- `services/signaling`: Cloudflare Worker relay that also serves the phone page.
-- `packages/protocol`: relay and input message formats.
-- `docs`: project plans, architecture, threat model, test matrix, decisions, and spike results.
+<p align="center">
+  <img src="docs/images/hero.png" width="860" alt="The MacRemote window on a Mac with an iPhone in landscape showing and controlling the Mac's screen">
+</p>
 
-## Requirements
+## What you can do
 
-- macOS 15 or later, Xcode 16 or later for the ScreenCaptureKit API path used here.
-- Node.js 26.3.0 (see `.nvmrc`). The relay uses Wrangler, pinned in `services/signaling/package-lock.json`; run `npm ci` there.
-- A free Cloudflare account to host the relay and phone page.
-- The owner's iPhone 13 Pro Max and Safari/Chrome for the WebRTC playback gate; exact OS and browser versions remain to be recorded in `docs/test-matrix.md`.
+| | |
+| --- | --- |
+| **See the screen, live** | The Mac's real Retina pixels, encoded as H.264 at up to 60 frames a second and sent straight to your phone. |
+| **Click, scroll and type** | Drag to move the pointer and tap to click, with Trackpad or Touch pointer modes, pinch to zoom, a full keyboard, and a key bar with ⌘ ⌥ ⌃ ⇧, arrows, esc, tab and F1–F12. |
+| **Show one window** | Pick any display or a single app window. A window fills the phone, follows moves and resizes, and taps land inside it. |
+| **Copy and paste** | **Copy** brings what's selected on the Mac to your phone in one tap; **Paste** sends your phone's clipboard to the Mac. |
+| **Move files** | Browse folders you share, download to the phone (Save to Files or Photos), and upload from it. |
+| **Use it from anywhere** | Home Wi-Fi or mobile data. The Mac connects out to your relay, so there's nothing to open on your router. |
+| **Stay in control** | Only phones you pair and approve can connect, as **view only** or with **control**. Sessions end after a period without use, and an activity log records every connection. |
 
-## Mac app
+## The phone
 
-Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. Click **Turn On Remote Access**, then **Pair a Phone** and scan the code with the phone. The Mac connects out to a relay; nothing on your router changes. Set the relay address with:
+<p align="center">
+  <img src="docs/images/phone-tour.png" width="820" alt="Three iPhone screens: pairing, choosing a display or window, and browsing shared files">
+</p>
 
-```sh
-defaults write com.yugkhandelwal.MacRemote ServerURL https://macremote.<your-subdomain>.workers.dev
+The phone app is a web page you add to your Home Screen, so there's no App Store install. Turn the phone sideways for the full picture, with the key bar along the bottom:
+
+<p align="center">
+  <img src="docs/images/phone-control.png" width="720" alt="The phone in landscape showing the Mac's desktop with the Screen, Files, Copy and Paste buttons and the key bar">
+</p>
+
+- **Top bar:** Screen (display, window and Sharp or Fast picture), Files, Copy, Paste and Disconnect. It fades while you work, so the Mac's screen stays clear.
+- **Key bar:** Type opens the keyboard. Trackpad switches between moving the pointer and tapping where you point. Modifier keys stay pressed for the next key or click.
+- **Reconnects by itself:** when you switch from Wi-Fi to mobile data, or come back to the app.
+- **Updates itself:** the app reloads when a new version of the phone page is deployed.
+
+## The Mac app
+
+<p align="center">
+  <img src="docs/images/mac-home.png" width="520" alt="The MacRemote main window showing a connected phone, paired phones and shared folders">
+  <img src="docs/images/mac-settings.png" width="400" alt="MacRemote Settings with General, Connection, Permissions and Privacy sections">
+</p>
+
+- **Main window:** what's happening now, such as a phone connected, what it's showing, the route and the time. It also lists your paired phones and shared folders. **Remote access** at the top right turns everything on or off.
+- **Menu bar:** close the window and MacRemote keeps running in the menu bar. The icon shows off, ready or connected, and its menu covers the everyday actions.
+- **Settings:**
+  - Open at login, turn on at launch, keep the Mac awake.
+  - The relay address, with a check that it answers.
+  - Screen Recording and Accessibility, each with a fix or test button.
+  - Idle timeout and the activity log.
+- **Shared folders:** phones see only folders you choose. Sharing the whole Mac is possible but sits behind an extra menu and a warning, and both the Mac and the phone show a warning while it's on.
+
+### Setup, once
+
+On first launch, a setup assistant gets every permission working before the main window appears. It never shows again unless you open it from Settings.
+
+<p align="center">
+  <img src="docs/images/setup-steps.png" width="900" alt="Four steps of the setup assistant: Welcome, Screen Recording, Pair your iPhone and Ready">
+</p>
+
+Steps: Welcome → Screen Recording → Control (Accessibility, with a live test) → Relay address → Pair your iPhone → Ready (Open at Login).
+
+## How it works
+
+```mermaid
+flowchart LR
+    phone["iPhone<br/>Home Screen web app"]
+    relay["Your relay<br/>Cloudflare Worker, free plan"]
+    mac["Mac<br/>MacRemote app"]
+    mac -- "stays connected, signed in with its own key" --> relay
+    phone -- "signed hello" --> relay
+    relay -- "passes the signed offer and answer" --> phone
+    phone <== "encrypted WebRTC: screen, input, clipboard, files" ==> mac
 ```
 
-The project signs with **MacRemote Local Signing**, a self-signed certificate in your login keychain. Create it once with `tools/make-signing-cert.sh`. A stable signature keeps macOS's Screen Recording and Accessibility permissions across rebuilds; ad hoc signing loses them on every build.
+- **Pairing** happens once, by scanning a QR code on the Mac. The phone and the Mac exchange P-256 keys. After that, every session is signed by both sides, so a relay can't pretend to be either one.
+- **The relay** only introduces the two devices. It never sees the picture, your typing, the clipboard or files: those flow directly between the phone and the Mac, encrypted by WebRTC.
+- **The Mac** captures with ScreenCaptureKit, encodes with the hardware H.264 encoder, and applies input through macOS Accessibility.
 
-Command-line build (into Xcode's own build folder, so Xcode and the command line run the same copy):
+More detail: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [protocol](packages/protocol/README.md).
+
+## Install
+
+### What you need
+
+- A Mac with **macOS 15 Sequoia or later**, Apple silicon or Intel.
+- An **iPhone** with Safari.
+- A **relay address**: your own (free, see [install.md](docs/install.md)) or one someone shares with you.
+
+### On the Mac
+
+<p align="center">
+  <img src="docs/images/dmg-window.png" width="560" alt="The MacRemote disk image window with an arrow from the app to the Applications folder">
+</p>
+
+1. Open `MacRemote-<version>.dmg` and drag **MacRemote** onto **Applications**.
+2. Open MacRemote. The first time, macOS says it can't check the app, because it isn't distributed through Apple. Go to **System Settings › Privacy & Security** and click **Open Anyway**. You only do this once.
+3. Follow the setup assistant.
+
+### On the iPhone
+
+1. In Safari, open your relay address and tap **Share › Add to Home Screen**.
+2. Open **MacRemote** from the Home Screen and tap **Scan Pairing Code**.
+3. Point the camera at the code on the Mac, then choose **Allow Control** or **View Only** on the Mac.
+
+The full walkthrough for someone new is in **[docs/setup-guide.md](docs/setup-guide.md)**. To give the app to someone else, see **[docs/sharing.md](docs/sharing.md)**.
+
+## Build from source
+
+Requirements:
+- Xcode 16 or later.
+- Node.js (see `.nvmrc`).
+- A free Cloudflare account for the relay.
 
 ```sh
-xcodebuild -project apps/mac-agent/MacRemote/MacRemote.xcodeproj \
-  -scheme MacRemote -destination 'platform=macOS' \
-  build
+tools/make-signing-cert.sh            # once: the stable signing certificate that keeps permissions across updates
+tools/install.sh                      # build Release, check the signature, install in /Applications
+tools/make-dmg.sh                     # build dist/MacRemote-<version>.dmg to share
 ```
 
-## Relay and phone page
-
-The phone page includes jsQR 1.4.0 (Apache-2.0, `apps/phone-web/public/vendor`) for scanning the pairing code on iPhone, where Safari has no built-in QR decoder.
-
-`services/signaling` is a Cloudflare Worker that serves the phone page (`apps/phone-web/public`) and relays connection setup. Run it locally with `npm run dev --prefix services/signaling` (after `npm ci` there), or deploy it with `npm run deploy --prefix services/signaling` after `npx wrangler login`.
-
-Tests:
+Relay and phone page:
 
 ```sh
-npm test --prefix services/signaling
-npm test --prefix apps/phone-web
-tools/test-mac.sh   # the Mac app's shared-folder safety checks
-git diff --check
+cd services/signaling
+npm ci
+npx wrangler login
+npx wrangler deploy                   # prints your relay address
 ```
 
-## Status
+For development, open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` and run the `MacRemote` scheme. Setting `MACREMOTE_SHARE_TEST=1` gives you test mode: separate settings and storage, a synthetic picture, and input that's logged instead of performed. Use it with a local relay (`npm run dev --prefix services/signaling`).
 
-See `docs/phase-1-status.md` and `docs/phase-0-status.md`. A fresh GitHub clone builds and passes the local Node checks. Phase 0 remains open until captured screen frames play on the owner's real phone and latency and CPU are recorded. Later phases add authenticated pairing, internet access, input, files, and clipboard.
+Tests and checks:
+
+```sh
+tools/test-mac.sh                     # shared-folder path safety (33 checks)
+npm test --prefix apps/phone-web      # pairing signatures, QR parsing, file chunks
+npm test --prefix services/signaling  # relay
+tools/install.sh --check              # Release build and signature checks, installs nothing
+```
+
+Before calling a build done, go through [docs/release-checklist.md](docs/release-checklist.md).
+
+## Project layout
+
+| Path | What's there |
+| --- | --- |
+| `apps/mac-agent/MacRemote` | The macOS app: SwiftUI windows in an AppKit shell, ScreenCaptureKit capture, WebRTC, input, files |
+| `apps/phone-web/public` | The phone's Home Screen web app |
+| `services/signaling` | The Cloudflare Worker relay, which also serves the phone page |
+| `packages/protocol` | Relay and data channel message formats |
+| `tools` | Install, DMG, icon and signing scripts, plus the Mac checks |
+| `docs` | Setup and sharing guides, troubleshooting, architecture, threat model, and phase status files |
+
+## Privacy and security
+
+- Pairing needs physical access to the Mac's screen. Each pairing code works once and expires after 5 minutes.
+- Every phone needs the owner's approval, and can be removed at any time.
+- The Mac's identity key lives in the login keychain.
+- File access is limited to shared folders. Names like `..`, hidden files, and links that lead outside the folder are refused.
+- Nothing is recorded but connection and transfer events. The activity log never holds screen content, typing, clipboard text or file contents.
+
+Questions and fixes: [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Credits
+
+The phone app includes [jsQR](https://github.com/cozmo/jsQR) 1.4.0 (Apache-2.0) for scanning the pairing code. The Mac app uses the [WebRTC](https://webrtc.org) framework.

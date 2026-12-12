@@ -2,7 +2,7 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// Turns phone messages into mouse and keyboard events on the main display.
+/// Turns phone messages into mouse and keyboard events inside whatever the phone is shown (a display or a window).
 /// Messages are small JSON objects; see packages/protocol/README.md.
 final class InputController: @unchecked Sendable {
     private static let maxMessageBytes = 2048
@@ -11,13 +11,17 @@ final class InputController: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "MacRemote.input", qos: .userInteractive)
     private let dryRun: Bool
+    private let frame: TargetFrame
     private var held: Set<UInt32> = []
     private var lastClick = (time: 0.0, point: CGPoint.zero, button: UInt32.max, count: 0)
     private var window = (start: 0.0, count: 0)
     private var enabled = true
 
     /// With `dryRun`, events are printed instead of posted, so tests never move the real pointer.
-    init(dryRun: Bool) { self.dryRun = dryRun }
+    init(dryRun: Bool, frame: TargetFrame) {
+        self.dryRun = dryRun
+        self.frame = frame
+    }
 
     func handle(_ data: Data) {
         guard data.count <= Self.maxMessageBytes,
@@ -92,7 +96,7 @@ final class InputController: @unchecked Sendable {
         }
     }
 
-    private var displayBounds: CGRect { CGDisplayBounds(CGMainDisplayID()) }
+    private var displayBounds: CGRect { frame.current }
     private var cursor: CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
     private func moveTo(_ target: CGPoint, flags: CGEventFlags) {

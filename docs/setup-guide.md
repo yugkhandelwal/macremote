@@ -1,0 +1,80 @@
+# MacRemote setup guide
+
+MacRemote lets you see and use your Mac from your iPhone, at home or anywhere with an internet connection. You can also copy and paste between them and move files. This guide is for anyone installing it from a `MacRemote-<version>.dmg` file. Setup takes about 10 minutes.
+
+## What you need
+
+- **A Mac** with macOS 15 Sequoia or later. Apple silicon and Intel Macs both work.
+- **An iPhone** with a recent version of iOS and Safari.
+- **A relay address.** It starts with `https://` and introduces your iPhone to your Mac. Either the person who gave you MacRemote sends you theirs, or you set up your own for free (see "Your own relay" below).
+- **Internet** on both the Mac and the iPhone. They don't need to be on the same network.
+
+## 1. Install on the Mac
+
+1. Double-click `MacRemote-<version>.dmg`. A window opens with the MacRemote icon and your Applications folder.
+2. Drag **MacRemote** onto **Applications**.
+3. Eject the MacRemote disk in the Finder sidebar, then delete the `.dmg` if you like.
+4. Open MacRemote from Applications or Launchpad.
+
+**The first time you open it,** macOS says it can't check MacRemote for malicious software. This happens because MacRemote isn't distributed through Apple. To open it:
+
+1. Click **Done** in that message, not Move to Trash.
+2. Open **System Settings › Privacy & Security** and scroll down to Security.
+3. Next to "MacRemote was blocked to protect your Mac", click **Open Anyway**. Then confirm with your password or Touch ID.
+
+You only do this once. Updates open normally.
+
+## 2. The setup assistant
+
+MacRemote opens its setup assistant once, on first launch. When you finish, the main window opens. You can run the assistant again from **Settings › About**.
+
+1. **Welcome.** Click **Get Started**.
+2. **Screen Recording.** Click **Allow Screen Recording…**. In System Settings, turn on MacRemote under Screen & System Audio Recording. If MacRemote still says it isn't allowed, click **Reopen MacRemote**.
+3. **Control.** Click **Open Accessibility Settings…** and turn on MacRemote. Then click **Test Control**, which moves the pointer by one point and back. You can skip this step; your phone will then only be able to view the screen.
+4. **Relay.** Paste your relay address and click **Check Address**. A green check means it's reachable.
+5. **Your iPhone.** Click **Show Pairing Code** and follow section 3 below on the iPhone.
+6. **Ready.** Turn on **Open MacRemote when you log in**, so your Mac can be reached after a restart. Then click **Start Using MacRemote**.
+
+## 3. Set up the iPhone
+
+1. In **Safari**, open your relay address.
+2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
+3. Open **MacRemote from your Home Screen**. From now on, always open it from there, because Safari tabs keep their own separate pairing.
+4. Tap **Scan Pairing Code**, allow the camera, and point it at the code on the Mac. The code works once and expires after 5 minutes. To get a new one, use **Pair a Phone…** on the Mac.
+5. On the Mac, choose **Allow Control** to let the phone click, type and use files, or **View Only**.
+
+Your iPhone now connects to the Mac whenever you open the app and the Mac is reachable.
+
+## Using it
+
+- **Main window:** shows what's happening now, your paired phones and your shared folders. **Remote access** at the top right turns everything on or off.
+- **Menu bar:** when you close the window, MacRemote keeps running in the menu bar. Its icon shows whether remote access is off, ready, or has a phone connected. Choose **Quit MacRemote** there to stop it completely.
+- **On the iPhone:**
+  - Drag to move the pointer and tap to click. Use **Type** for the keyboard and **Trackpad** to switch pointer modes.
+  - **Screen** shows a single window or another display, and sets the picture to Sharp or Fast.
+  - **Copy** brings what's selected on the Mac to your phone, and **Paste** sends your phone's clipboard to the Mac.
+  - **Files** opens folders you've shared.
+- **Shared folders:** on the Mac, click **Share… › Share a Folder…**. Phones can only see folders you share. You can also share the whole Mac; MacRemote warns you on both devices while it's shared.
+
+## Keep in mind
+
+- **The Mac must be awake.** MacRemote stops it from sleeping on its own while remote access is on. Closing a MacBook's lid still puts it to sleep unless it's connected to power and a display.
+- **Privacy.** Only phones you pair and approve can connect, and you can remove a phone at any time. The picture, typing and files travel directly between your iPhone and your Mac, encrypted. The relay only passes along the signed messages that start each connection, so whoever runs the relay can't see your screen or files. The activity log (in Settings and the menu bar) records connections and file transfers, never what's on screen.
+- **Some networks block direct connections,** for example some office or hotel Wi-Fi. If the phone can't connect there, try mobile data.
+
+## Your own relay
+
+If nobody gave you a relay address, you can run your own on Cloudflare's free plan. You need a free Cloudflare account, Node.js and a copy of the MacRemote source. Then follow "1. The relay and phone page" in `docs/install.md`. It's a few commands and gives you your own `https://…workers.dev` address.
+
+## Updating and removing
+
+- **Update:** quit MacRemote from its menu bar icon. Open the new `.dmg`, drag MacRemote onto Applications, and choose **Replace**. Your pairing, settings and permissions stay.
+- **Remove:**
+  1. Quit MacRemote and drag it from Applications to the Bin.
+  2. Optionally, delete `~/Library/Application Support/MacRemote`, and the `com.yugkhandelwal.MacRemote` item in Keychain Access.
+  3. Remove MacRemote from **System Settings › Privacy & Security** under Screen & System Audio Recording and Accessibility.
+  4. On the iPhone, delete the Home Screen icon.
+
+## If something goes wrong
+
+See `docs/troubleshooting.md`. The most common fix: if the iPhone shows the key bar but clicks do nothing, open **Settings › Permissions › Accessibility › Test** on the Mac and follow what it says.
