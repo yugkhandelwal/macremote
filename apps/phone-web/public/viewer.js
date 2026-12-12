@@ -1,7 +1,9 @@
 import { createControls } from '/input.js';
 import {
-  deviceId, forgetPairing, fromBase64url, hmac, loadPairing, parsePairingLink, phoneKey, randomNonce, savePairing, signed, verify
+  deviceId, forgetPairing, fromBase64url, hmac, loadPairing, pairCode, parsePairingLink, phoneKey, randomNonce, savePairing, signed,
+  verify
 } from '/identity.js';
+import { createLock } from '/lock.js';
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
 import { createFiles } from '/files.js';
@@ -21,6 +23,13 @@ const copyButton = document.querySelector('#copy');
 const pasteButton = document.querySelector('#paste');
 const zoomReset = document.querySelector('#zoom-reset');
 const toastLine = document.querySelector('#toast');
+const menu = document.querySelector('#menu');
+const menuBackdrop = document.querySelector('#menu-backdrop');
+const toolbar = document.querySelector('#toolbar');
+const toggleKeys = document.querySelector('#toggle-keys');
+const pairCodeLine = document.querySelector('#pair-code');
+const unlockButton = document.querySelector('#unlock');
+const mediaTiles = document.querySelector('#media');
 const files = createFiles({ toast: message => toast(message) });
 const screens = createScreens({ toast: message => toast(message) });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -61,18 +70,91 @@ for (const choice of qualityChoices) {
 showQuality();
 const controls = createControls({
   video,
-  toolbar: document.querySelector('#toolbar'),
+  toolbar,
   keyboardInput: document.querySelector('#keyboard-input'),
   modeButton: document.querySelector('#mode'),
+  ripples: document.querySelector('#ripples'),
+  onMenu: () => openMenu(),
   onZoom: scale => { zoomReset.hidden = scale === 1; },
   onMode: (control, why) => {
     viewOnly = !control;
-    copyButton.hidden = pasteButton.hidden = !control;
+    copyButton.hidden = pasteButton.hidden = toggleKeys.hidden = mediaTiles.hidden = !control;
     viewOnlyReason = why === 'accessibility' ? 'View only until you allow MacRemote in Accessibility on your Mac' : 'View only';
   }
 });
 
 zoomReset.addEventListener('click', () => controls.resetZoom());
+
+// MARK: Menu
+
+function openMenu() {
+  menu.hidden = menuBackdrop.hidden = false;
+  menu.scrollTop = 0;
+  // Focus the menu itself, so screen readers start there without a focus ring on the first tile.
+  menu.focus({ preventScroll: true });
+}
+function closeMenu() {
+  menu.hidden = menuBackdrop.hidden = true;
+}
+document.querySelector('#more').addEventListener('click', openMenu);
+menuBackdrop.addEventListener('click', closeMenu);
+document.querySelector('#menu-close').addEventListener('click', closeMenu);
+// Every menu item closes the menu (each also has its own listener), except the sound and brightness
+// tiles, which stay so they can be tapped several times.
+menu.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.media) {
+    controls.media(button.dataset.media);
+    return;
+  }
+  closeMenu();
+});
+addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) closeMenu(); });
+
+// The key bar can be hidden for more room; the floating ••• button stays for the menu.
+let keysHidden = localStorage.getItem('keys') === 'hidden';
+function showKeys() {
+  document.body.classList.toggle('keys-hidden', keysHidden);
+  toggleKeys.querySelector('.name').textContent = keysHidden ? 'Show Key Bar' : 'Hide Key Bar';
+  toggleKeys.querySelector('.detail').textContent = keysHidden ? 'Keys, modifiers and arrows' : 'More room for the picture';
+}
+toggleKeys.addEventListener('click', () => {
+  keysHidden = !keysHidden;
+  localStorage.setItem('keys', keysHidden ? 'hidden' : 'shown');
+  showKeys();
+});
+showKeys();
+
+// The phone keyboard covers the bottom of the screen without resizing the page; lift the key bar above it.
+if (window.visualViewport) {
+  const fitKeyboard = () => {
+    const covered = Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop);
+    document.documentElement.style.setProperty('--kb', `${Math.round(covered)}px`);
+    document.body.classList.toggle('keyboard-open', covered > 80);
+  };
+  visualViewport.addEventListener('resize', fitKeyboard);
+  visualViewport.addEventListener('scroll', fitKeyboard);
+}
+
+// MARK: Face ID
+
+const lock = createLock({ button: document.querySelector('#lock'), toast: message => toast(message) });
+
+/** With the lock on, waits for Face ID (or the passcode) before connecting. */
+async function unlocked() {
+  if (!lock.required || lock.unlocked) return;
+  show('Locked. Unlock to connect to your Mac.');
+  unlockButton.hidden = false;
+  try {
+    await new Promise(resolve => {
+      unlockButton.onclick = async () => { if (await lock.unlock()) resolve(); };
+    });
+  } finally {
+    unlockButton.hidden = true;
+    unlockButton.onclick = null;
+  }
+}
 
 let toastTimer = null;
 function toast(message) {
@@ -159,16 +241,21 @@ document.querySelector('#disconnect').addEventListener('click', () => {
   stopped = true;
   peer?.close();
   room?.close();
+  retryNow?.();
 });
 
 // After a network change or a return to the screen, don't wait for timeouts to notice the video is down.
 function nudge() {
   if (!stopped && peer?.connectionState !== 'connected') nudged = true;
+  retryNow?.();
 }
 addEventListener('online', nudge);
 navigator.connection?.addEventListener?.('change', nudge);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return lock.noteHidden();
+  lock.noteVisible();
+  // Back after a long time away with the lock on: end the session; it asks for Face ID before reconnecting.
+  if (lock.required && !lock.unlocked) peer?.close();
   stallReset = true;
   reloadIfUpdated();
   nudge();
@@ -194,10 +281,13 @@ setInterval(() => { if (!panel.hidden) reloadIfUpdated(); }, 5 * 60 * 1000);
 class Stop extends Error {}
 
 /** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected. */
-function show(message, offerScan = false) {
+function show(message, offerScan = false, { busy = !offerScan } = {}) {
   panel.hidden = false;
+  panel.classList.toggle('busy', busy);
+  pairCodeLine.hidden = true;
   statsLine.hidden = true;
   topbar.hidden = true;
+  closeMenu();
   status.textContent = message;
   scanButton.hidden = !offerScan;
   // In Safari (not the Home Screen app) on iPhone, suggest installing before pairing.
@@ -229,7 +319,8 @@ async function waitForMac(current) {
   await current.opened;
   const first = await current.next(['mac-online', 'mac-offline'], 10000);
   if (first.t === 'mac-offline') {
-    show('Waiting for your Mac. Open MacRemote and turn on remote access.', true);
+    show('Waiting for your Mac. Open MacRemote and turn on remote access. If you updated MacRemote recently, it may need you to pair again.',
+      true, { busy: true });
     await current.next(['mac-online']);
   }
 }
@@ -246,6 +337,9 @@ async function pair(link) {
       proof: await hmac(link.secret, signed.pairProof(link.macId, key.publicKey))
     });
     show('Confirm the pairing on your Mac.');
+    const code = await pairCode(link.secret, link.macId, key.publicKey);
+    document.querySelector('#pair-digits').textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
+    pairCodeLine.hidden = false;
     const reply = await current.next(['pair-ok', 'pair-denied'], 180000);
     if (reply.t === 'pair-denied') {
       throw new Stop(reply.reason === 'refused'
@@ -271,8 +365,15 @@ async function session(pairing) {
     await waitForMac(current);
     show('Connecting…');
     const phoneNonce = randomNonce();
-    current.send({ t: 'hello', pub: key.publicKey, nonce: phoneNonce });
-    const offer = await current.next(['offer', 'denied', 'busy'], 30000);
+    const time = Date.now();
+    current.send({
+      t: 'hello', pub: key.publicKey, nonce: phoneNonce, time,
+      sig: await key.sign(signed.hello(pairing.macId, key.publicKey, phoneNonce, time))
+    });
+    const offer = await current.next(['offer', 'denied', 'busy', 'hello-refused'], 30000);
+    if (offer.t === 'hello-refused') {
+      throw new Stop('Your Mac didn\'t accept this phone\'s sign-in. Make sure the date and time are set automatically on both, then try again.');
+    }
     if (offer.t === 'denied') {
       await forgetPairing();
       throw new Stop('This phone is no longer paired with your Mac. Pair it again from MacRemote on the Mac.');
@@ -287,7 +388,7 @@ async function session(pairing) {
     }
 
     viewOnly = false;
-    connection = peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    connection = peer = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...turnServers(offer.ice)] });
     connection.ondatachannel = ({ channel }) => {
       if (channel.label === 'files') return files.attach(channel);
       controls.attach(channel);
@@ -308,7 +409,7 @@ async function session(pairing) {
     };
     await connection.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
     await connection.setLocalDescription(await connection.createAnswer());
-    for (let i = 0; i < 50 && connection.iceGatheringState !== 'complete'; i++) await wait(100);
+    await gathered(connection);
     const sdp = connection.localDescription.sdp;
     current.send({ t: 'answer', sdp, sig: await key.sign(signed.answer(pairing.macId, offer.nonce, phoneNonce, sdp)) });
     show('Starting video…');
@@ -327,6 +428,46 @@ async function session(pairing) {
     current.send({ t: 'bye' });
     current.close();
   }
+}
+
+/** TURN servers the Mac passed on in its signed offer, if its relay has them. */
+function turnServers(list) {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap(server => {
+    const urls = (Array.isArray(server?.urls) ? server.urls : [server?.urls]).filter(url => typeof url === 'string' && /^(stun|turns?):/.test(url));
+    if (!urls.length) return [];
+    return [{ urls, ...(typeof server.username === 'string' && { username: server.username }),
+      ...(typeof server.credential === 'string' && { credential: server.credential }) }];
+  });
+}
+
+/**
+ * Waits until the network routes are known: all of them, or a public one plus a moment for others, or two
+ * seconds at most. Waiting for every route could take five seconds on some networks.
+ */
+async function gathered(connection) {
+  let publicSeenAt = null;
+  for (let tick = 0; tick < 40 && connection.iceGatheringState !== 'complete'; tick++) {
+    const sdp = connection.localDescription?.sdp ?? '';
+    if (publicSeenAt === null && /typ (srflx|relay)/.test(sdp)) publicSeenAt = tick;
+    if (publicSeenAt !== null && tick - publicSeenAt >= 5) return;
+    await wait(50);
+  }
+}
+
+/** Set while waiting to retry; calling it retries at once. */
+let retryNow = null;
+
+/** Waits before trying again, longer after each failure. Doesn't retry while the app is in the background. */
+function retryDelay(ms) {
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); retryNow = null; resolve(); };
+    const timer = setTimeout(() => {
+      if (document.visibilityState === 'visible') done();
+      else retryNow = done;
+    }, ms);
+    retryNow = done;
+  });
 }
 
 async function watch(connection, current, ended) {
@@ -412,7 +553,9 @@ async function main() {
     show('Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true);
     return;
   }
+  let failures = 0;
   for (;;) {
+    await unlocked();
     let failed = false;
     try {
       await session(pairing);
@@ -424,7 +567,7 @@ async function main() {
         button.hidden = false;
         return;
       }
-      if (!stopped) show('Can\'t reach your Mac. Trying again…', true);
+      if (!stopped) show('Can\'t reach your Mac. Trying again…', true, { busy: true });
     }
     if (stopped || endedByMac) {
       files.close();
@@ -435,7 +578,9 @@ async function main() {
       button.hidden = false;
       return;
     }
-    await wait(failed ? 1500 : 300);
+    // Back off after repeated failures (1.5 s, 3 s, 6 s … up to 30 s) to spare the battery.
+    failures = failed ? failures + 1 : 0;
+    await retryDelay(failed ? Math.min(30000, 1500 * 2 ** (failures - 1)) : 300);
   }
 }
 
@@ -451,5 +596,8 @@ addEventListener('pagehide', () => {
   peer?.close();
   room?.send({ t: 'bye' });
 });
+
+// An offline copy of the page, so it opens at once and can say what's wrong when there's no network.
+navigator.serviceWorker?.register('/sw.js').catch(() => {});
 
 main();

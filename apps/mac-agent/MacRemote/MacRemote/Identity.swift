@@ -1,4 +1,5 @@
 import CryptoKit
+import Security
 import Foundation
 
 extension Data {
@@ -24,6 +25,10 @@ enum Signed {
     static func room(_ macId: String, _ nonce: String) -> String { "macremote-room\n\(macId)\n\(nonce)" }
     static func pairProof(_ macId: String, _ phoneKey: String) -> String { "macremote-pair\n\(macId)\n\(phoneKey)" }
     static func paired(_ macId: String, _ phoneKey: String) -> String { "macremote-paired\n\(macId)\n\(phoneKey)" }
+    static func pairCode(_ macId: String, _ phoneKey: String) -> String { "macremote-code\n\(macId)\n\(phoneKey)" }
+    static func hello(_ macId: String, _ phoneKey: String, nonce: String, time: Int64) -> String {
+        "macremote-hello\n\(macId)\n\(phoneKey)\n\(nonce)\n\(time)"
+    }
     static func offer(_ macId: String, phoneNonce: String, macNonce: String, sdp: String) -> String {
         "macremote-offer\n\(macId)\n\(phoneNonce)\n\(macNonce)\n\(sdp)"
     }
@@ -47,6 +52,26 @@ enum DeviceKey {
 
     static func hmac(secret: Data, text: String) -> String {
         Data(HMAC<SHA256>.authenticationCode(for: Data(text.utf8), using: SymmetricKey(data: secret))).base64url
+    }
+
+    /// Checks a pairing proof in constant time.
+    static func validHMAC(_ proof: String, secret: Data, text: String) -> Bool {
+        guard let given = Data(base64url: proof) else { return false }
+        return HMAC<SHA256>.isValidAuthenticationCode(given, authenticating: Data(text.utf8), using: SymmetricKey(data: secret))
+    }
+
+    /// The six digits both screens show while pairing, so the owner can see the request came from their phone.
+    static func pairCode(secret: Data, macId: String, phoneKey: String) -> String {
+        let mac = Data(HMAC<SHA256>.authenticationCode(for: Data(Signed.pairCode(macId, phoneKey).utf8), using: SymmetricKey(data: secret)))
+        let number = mac.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) } % 1_000_000
+        return String(format: "%06u", number)
+    }
+
+    /// A phone's name, made safe to show and to write to the log.
+    static func cleanName(_ raw: String?) -> String {
+        let kept = (raw ?? "").unicodeScalars.map { $0.properties.generalCategory.isControlOrFormat ? " " : Character($0) }
+        let name = String(kept).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return name.isEmpty ? "Phone" : String(name.prefix(40))
     }
 }
 
@@ -73,44 +98,81 @@ enum Storage {
 }
 
 /// This Mac's long-lived signing key. It never leaves the Mac.
+///
+/// On Macs with a Secure Enclave (Apple silicon, and Intel Macs with a T2 chip) the key is made inside it and
+/// can't be copied off this Mac; the file `identity.se` holds only a reference that works on this Mac alone.
+/// This needs no keychain access, so macOS never asks for the login password. Other Macs keep the key in a
+/// private file. Older versions kept it in the login keychain, which asked for the password after every update.
 struct MacIdentity {
-    let key: P256.Signing.PrivateKey
+    let publicKeyData: Data
+    private let signer: (Data) throws -> P256.Signing.ECDSASignature
+    /// True when this launch replaced an older key with a Secure Enclave one; phones must pair again.
+    let isNew: Bool
 
-    /// Loads the key from the login keychain. A key from before Phase 5, kept in a file, moves into the
-    /// keychain and the file is deleted. If the keychain refuses, the key stays in the private file.
+    private static let enclaveFile = "identity.se"
+    private static let plainFile = "identity.key"
+
     static func loadOrCreate() throws -> MacIdentity {
-        if let raw = Keychain.read(account: "identity"), let key = try? P256.Signing.PrivateKey(rawRepresentation: raw) {
-            return MacIdentity(key: key)
+        if let blob = Storage.read(enclaveFile), let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob) {
+            return MacIdentity(enclave: key, isNew: false)
         }
-        let key = Storage.read("identity.key").flatMap { try? P256.Signing.PrivateKey(rawRepresentation: $0) } ?? P256.Signing.PrivateKey()
-        do {
-            try Keychain.save(key.rawRepresentation, account: "identity")
-            guard Keychain.read(account: "identity") == key.rawRepresentation else { throw Keychain.Failure(status: errSecItemNotFound) }
-            try? FileManager.default.removeItem(at: Storage.folder.appending(path: "identity.key"))
-        } catch {
-            print("Keychain unavailable, keeping the key in a private file: \(error)")
-            if Storage.read("identity.key") == nil { try Storage.write(key.rawRepresentation, to: "identity.key") }
+        if SecureEnclave.isAvailable, let key = try? SecureEnclave.P256.Signing.PrivateKey() {
+            try Storage.write(key.dataRepresentation, to: enclaveFile)
+            let hadOldKey = Storage.read(plainFile) != nil || Keychain.hasItem(account: "identity")
+            if hadOldKey {
+                // Phones were paired with the old key, so they can't reach this Mac any more. Keep their list
+                // aside instead of showing phones that will never connect.
+                try? FileManager.default.removeItem(at: Storage.folder.appending(path: plainFile))
+                if let phones = Storage.read("paired-phones.json") {
+                    try? Storage.write(phones, to: "paired-phones-before-secure-enclave.json")
+                    try? FileManager.default.removeItem(at: Storage.folder.appending(path: "paired-phones.json"))
+                }
+            }
+            return MacIdentity(enclave: key, isNew: hadOldKey)
         }
-        return MacIdentity(key: key)
+        // No Secure Enclave: a private file readable only by this user. An older key in the keychain moves
+        // there once (macOS may ask for the password that one time) so it never asks again.
+        if let raw = Storage.read(plainFile), let key = try? P256.Signing.PrivateKey(rawRepresentation: raw) {
+            return MacIdentity(plain: key)
+        }
+        let key = Keychain.read(account: "identity").flatMap { try? P256.Signing.PrivateKey(rawRepresentation: $0) } ?? P256.Signing.PrivateKey()
+        try Storage.write(key.rawRepresentation, to: plainFile)
+        return MacIdentity(plain: key)
     }
 
-    var publicKey: String { key.publicKey.x963Representation.base64url }
-    var macId: String { DeviceKey.id(for: key.publicKey.x963Representation) }
+    private init(enclave key: SecureEnclave.P256.Signing.PrivateKey, isNew: Bool) {
+        publicKeyData = key.publicKey.x963Representation
+        signer = { try key.signature(for: $0) }
+        self.isNew = isNew
+    }
+
+    private init(plain key: P256.Signing.PrivateKey) {
+        publicKeyData = key.publicKey.x963Representation
+        signer = { try key.signature(for: $0) }
+        isNew = false
+    }
+
+    var publicKey: String { publicKeyData.base64url }
+    var macId: String { DeviceKey.id(for: publicKeyData) }
 
     func sign(_ text: String) throws -> String {
-        try key.signature(for: Data(text.utf8)).rawRepresentation.base64url
+        try signer(Data(text.utf8)).rawRepresentation.base64url
     }
 }
 
-/// The login keychain, for this Mac's private key. Test mode uses its own entry.
+/// The login keychain, where versions before the Secure Enclave kept this Mac's key.
 enum Keychain {
-    struct Failure: LocalizedError {
-        let status: OSStatus
-        var errorDescription: String? { SecCopyErrorMessageString(status, nil) as String? ?? "Keychain error \(status)" }
-    }
-
     private static let service = ProcessInfo.processInfo.environment["MACREMOTE_SHARE_TEST"] == "1"
         ? "com.yugkhandelwal.MacRemote.test" : "com.yugkhandelwal.MacRemote"
+
+    /// Whether the old item exists. Asks only for its attributes, which never needs the password.
+    static func hasItem(account: String) -> Bool {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
+            kSecReturnAttributes: true, kSecMatchLimit: kSecMatchLimitOne
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
 
     static func read(account: String) -> Data? {
         var result: CFTypeRef?
@@ -121,17 +183,10 @@ enum Keychain {
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
         return result as? Data
     }
+}
 
-    static func save(_ data: Data, account: String) throws {
-        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
-        SecItemDelete(query as CFDictionary)
-        var item = query
-        item[kSecValueData] = data
-        item[kSecAttrLabel] = "MacRemote identity key"
-        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw Failure(status: status) }
-    }
+private extension Unicode.GeneralCategory {
+    var isControlOrFormat: Bool { self == .control || self == .format || self == .lineSeparator || self == .paragraphSeparator }
 }
 
 struct PairedPhone: Codable, Equatable {

@@ -46,3 +46,20 @@ test('rate limit resets each minute', () => {
   assert.equal(withinRate(meta, 1000), false);
   assert.equal(withinRate(meta, 61_001), true);
 });
+
+test('keeps only usable TURN servers', async () => {
+  const { cleanIceServers } = await import('../src/protocol.js');
+  assert.deepEqual(cleanIceServers({
+    iceServers: [
+      { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] },
+      { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'https://evil'], username: 'u', credential: 'c' },
+      { urls: 'javascript:alert(1)' }
+    ]
+  }), [
+    { urls: ['stun:stun.cloudflare.com:3478'] },
+    { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'c' }
+  ]);
+  assert.deepEqual(cleanIceServers({ iceServers: { urls: 'turns:turn.cloudflare.com:443', username: 'u', credential: 'c' } }),
+    [{ urls: ['turns:turn.cloudflare.com:443'], username: 'u', credential: 'c' }]);
+  assert.deepEqual(cleanIceServers(null), []);
+});

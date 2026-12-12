@@ -33,7 +33,7 @@ final class AppModel {
     private(set) var checkingRelay = false
 
     /// Set by the app delegate: asks the owner to approve a phone.
-    @ObservationIgnored var approvePairing: (String) async -> Bool? = { _ in nil }
+    @ObservationIgnored var approvePairing: (_ name: String, _ code: String) async -> Bool? = { _, _ in nil }
 
     init() {
         if let server = settings.server {
@@ -58,7 +58,7 @@ final class AppModel {
             }
             remote.onSession = { [weak self] summary in self?.session = summary }
             remote.onListsChanged = { [weak self] in self?.reloadLists() }
-            remote.approvePairing = { [weak self] name in await self?.approvePairing(name) ?? nil }
+            remote.approvePairing = { [weak self] name, code in await self?.approvePairing(name, code) ?? nil }
             reloadLists()
         } catch {
             startupError = "Could not load this Mac's identity: \(error.localizedDescription)"

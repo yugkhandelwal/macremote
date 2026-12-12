@@ -23,7 +23,11 @@ struct HomeView: View {
         }
         .frame(minWidth: 620, idealWidth: 680, minHeight: 600, idealHeight: 720)
         .background(.background)
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in model.refreshPermissions() }
+        // Check permissions when MacRemote comes to the front, and keep checking only while one is missing.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshPermissions() }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            if !model.screenAccess || model.accessibility == .missing { model.refreshPermissions() }
+        }
     }
 
     private var header: some View {

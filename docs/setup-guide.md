@@ -41,7 +41,7 @@ MacRemote opens its setup assistant once, on first launch. When you finish, the 
 2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
 3. Open **MacRemote from your Home Screen**. From now on, always open it from there, because Safari tabs keep their own separate pairing.
 4. Tap **Scan Pairing Code**, allow the camera, and point it at the code on the Mac. The code works once and expires after 5 minutes. To get a new one, use **Pair a Phone…** on the Mac.
-5. On the Mac, choose **Allow Control** to let the phone click, type and use files, or **View Only**.
+5. The phone and the Mac each show a six-digit code. If they match, choose **Allow Control** on the Mac to let the phone click, type and use files, or **View Only**. If they don't match, choose **Don't Pair**: someone else scanned your code.
 
 Your iPhone now connects to the Mac whenever you open the app and the Mac is reachable.
 
@@ -50,10 +50,17 @@ Your iPhone now connects to the Mac whenever you open the app and the Mac is rea
 - **Main window:** shows what's happening now, your paired phones and your shared folders. **Remote access** at the top right turns everything on or off.
 - **Menu bar:** when you close the window, MacRemote keeps running in the menu bar. Its icon shows whether remote access is off, ready, or has a phone connected. Choose **Quit MacRemote** there to stop it completely.
 - **On the iPhone:**
-  - Drag to move the pointer and tap to click. Use **Type** for the keyboard and **Trackpad** to switch pointer modes.
-  - **Screen** shows a single window or another display, and sets the picture to Sharp or Fast.
-  - **Copy** brings what's selected on the Mac to your phone, and **Paste** sends your phone's clipboard to the Mac.
-  - **Files** opens folders you've shared.
+  - Drag to move the pointer and tap to click. Use **Type** for the keyboard and **Trackpad** to switch pointer modes. Scrolling with two fingers glides on after you lift them.
+  - The key bar sits under the picture in portrait and beside it in landscape. While the phone keyboard is open, its Delete and Return keys work on the Mac, and tapping the key bar keeps the keyboard open.
+  - The **•••** button opens the menu:
+    - The tiles at the top change the Mac's volume and brightness and control music. The menu stays open so you can tap them again. Brightness works on the Mac's own display and Apple displays.
+    - **Copy from Mac** brings what's selected on the Mac to your phone, and **Paste to Mac** sends your phone's clipboard to the Mac.
+    - **Screen & Picture** shows a single window or another display, and sets the picture to Sharp or Fast.
+    - **Files** opens folders you've shared.
+    - **Hide Key Bar** gives the picture the whole screen.
+    - **Require Face ID** asks for Face ID before the phone connects, and again after 5 minutes away.
+    - **Disconnect** ends the session.
+- **While a phone is connected,** a banner at the top of the Mac's screen says so, with a **Disconnect** button. **⌃⌥⌘D** also disconnects it from anywhere.
 - **Shared folders:** on the Mac, click **Share… › Share a Folder…**. Phones can only see folders you share. You can also share the whole Mac; MacRemote warns you on both devices while it's shared.
 
 ## Keep in mind
@@ -68,7 +75,7 @@ If nobody gave you a relay address, you can run your own on Cloudflare's free pl
 
 ## Updating and removing
 
-- **Update:** quit MacRemote from its menu bar icon. Open the new `.dmg`, drag MacRemote onto Applications, and choose **Replace**. Your pairing, settings and permissions stay.
+- **Update:** quit MacRemote from its menu bar icon. Open the new `.dmg`, drag MacRemote onto Applications, and choose **Replace**. Your pairing, settings and permissions stay. (One exception: the first version that keeps the Mac's key in its Secure Enclave gives the Mac a new identity, so pair your phone once more after that update.)
 - **Remove:**
   1. Quit MacRemote and drag it from Applications to the Bin.
   2. Optionally, delete `~/Library/Application Support/MacRemote`, and the `com.yugkhandelwal.MacRemote` item in Keychain Access.

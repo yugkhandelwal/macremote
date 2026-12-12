@@ -2,11 +2,12 @@
 // Runs over the `files` data channel, which the Mac opens only for phones allowed to control it.
 //
 // Requests and replies are JSON text. File bytes are binary messages that start with the transfer's 4-byte id.
+import { Sha256 } from './sha256.js';
 
 const CHUNK = 64 * 1024;
 const HIGH_WATER = 4 * 1024 * 1024;
-const MAX_DOWNLOAD = 1024 * 1024 * 1024; // The phone holds a download in memory until it is saved.
-const HASH_LIMIT = 128 * 1024 * 1024;    // Checksums need the whole file in memory, so only up to this size.
+const MAX_DOWNLOAD = 1024 * 1024 * 1024; // The phone holds a download until it is saved.
+const BLOB_EVERY = 16 * 1024 * 1024;     // Received pieces are merged into a Blob this often, which the browser can keep on disk.
 
 export function formatSize(bytes) {
   if (bytes < 1000) return `${bytes} B`;
@@ -28,10 +29,6 @@ export function idOf(buffer) {
   return buffer.byteLength >= 4 ? new DataView(buffer).getUint32(0) : -1;
 }
 
-async function sha256(blob) {
-  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
 
 export function createFiles({ toast, onOpenChange }) {
   const button = document.querySelector('#files');
@@ -215,7 +212,10 @@ export function createFiles({ toast, onOpenChange }) {
     if (channel?.readyState !== 'open') return toast('Not connected');
     const id = nextId++;
     const row = transferRow(entry.n, '↓');
-    const parts = [];
+    const blobs = [];
+    let parts = [];
+    let pending = 0;
+    const hash = new Sha256();
     let received = 0;
     let size = entry.s;
     let finished = false;
@@ -231,7 +231,14 @@ export function createFiles({ toast, onOpenChange }) {
     };
     incoming.set(id, {
       add(bytes) {
+        hash.update(bytes);
         parts.push(bytes);
+        pending += bytes.byteLength;
+        if (pending >= BLOB_EVERY) {
+          blobs.push(new Blob(parts));
+          parts = [];
+          pending = 0;
+        }
         received += bytes.byteLength;
         row.progress(received, size);
       },
@@ -239,8 +246,9 @@ export function createFiles({ toast, onOpenChange }) {
         if (finished) return;
         if (message.t === 'error') return stop(message.error);
         incoming.delete(id);
-        const file = new File(parts, entry.n, { type: 'application/octet-stream' });
-        if (file.size !== message.size || (file.size <= HASH_LIMIT && await sha256(file) !== message.sha256)) {
+        const file = new File([...blobs, ...parts], entry.n, { type: 'application/octet-stream' });
+        parts = [];
+        if (file.size !== message.size || hash.hex() !== message.sha256) {
           return stop('The file was damaged on the way. Try again.');
         }
         finished = true;
@@ -293,7 +301,7 @@ export function createFiles({ toast, onOpenChange }) {
       row.end('Cancelled');
     };
     try {
-      const checksum = file.size <= HASH_LIMIT ? await sha256(file) : undefined;
+      const hash = new Sha256();
       const details = { t: 'put', folder: at.folder.id, path: at.path, name: file.name, size: file.size };
       id = nextId;
       let answer = await request({ ...details, replace: false }, ['ready', 'exists']);
@@ -312,12 +320,14 @@ export function createFiles({ toast, onOpenChange }) {
         if (sending.bufferedAmount > HIGH_WATER) {
           await new Promise(resolve => sending.addEventListener('bufferedamountlow', resolve, { once: true }));
         }
-        sending.send(withId(id, await file.slice(offset, offset + CHUNK).arrayBuffer()));
+        const piece = await file.slice(offset, offset + CHUNK).arrayBuffer();
+        hash.update(piece);
+        sending.send(withId(id, piece));
         row.progress(Math.min(offset + CHUNK, file.size), file.size);
       }
       if (cancelled) return;
       const saved = reply(id, ['saved', 'exists']);
-      sending.send(JSON.stringify({ t: 'end', id, sha256: checksum }));
+      sending.send(JSON.stringify({ t: 'end', id, sha256: hash.hex() }));
       const result = await saved;
       if (result.t !== 'saved') throw new Error('A file with that name appeared meanwhile. Try again.');
       row.end(`Saved on your Mac · ${formatSize(file.size)}`);

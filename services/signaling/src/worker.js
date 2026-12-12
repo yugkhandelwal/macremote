@@ -2,8 +2,11 @@
 // both devices sign what matters, so the relay cannot impersonate either one.
 import { DurableObject } from 'cloudflare:workers';
 import {
-  MAX_MESSAGE_CHARS, MAX_PHONES_PER_ROOM, base64url, parseRoute, verifyMacAuth, withinRate
+  MAC_AUTH_MS, MAX_MESSAGE_CHARS, MAX_PHONES_PER_ADDRESS, MAX_PHONES_PER_ROOM, base64url, cleanIceServers, parseRoute,
+  verifyMacAuth, withinRate
 } from './protocol.js';
+
+const TURN_TTL_SECONDS = 48 * 60 * 60;
 
 export default {
   async fetch(request, env) {
@@ -34,20 +37,57 @@ export class Room extends DurableObject {
 
   async fetch(request) {
     const { role, macId } = parseRoute(new URL(request.url).pathname);
-    if (role === 'phone' && this.ctx.getWebSockets('phone').length >= MAX_PHONES_PER_ROOM) {
-      return new Response('Too many connections', { status: 429 });
+    const address = request.headers.get('CF-Connecting-IP') ?? 'local';
+    if (role === 'phone') {
+      // Anyone who knows a Mac's ID could fill its phone slots. Limit each address, and when the room is
+      // full make room by closing the oldest phone connection instead of locking everyone out.
+      const phones = this.phones();
+      if (phones.filter(phone => phone.deserializeAttachment()?.address === address).length >= MAX_PHONES_PER_ADDRESS) {
+        return new Response('Too many connections', { status: 429 });
+      }
+      if (phones.length >= MAX_PHONES_PER_ROOM) {
+        const oldest = phones.reduce((a, b) => (a.deserializeAttachment()?.since ?? 0) <= (b.deserializeAttachment()?.since ?? 0) ? a : b);
+        oldest.close(1013, 'Room full');
+      }
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [role]);
-    const meta = { role, macId, cid: crypto.randomUUID(), authed: role === 'phone', count: 0, windowStart: 0 };
+    const meta = {
+      role, macId, address, since: Date.now(), cid: crypto.randomUUID(), authed: role === 'phone', count: 0, windowStart: 0
+    };
     if (role === 'mac') {
       meta.nonce = base64url(crypto.getRandomValues(new Uint8Array(24)));
       server.send(JSON.stringify({ t: 'challenge', nonce: meta.nonce }));
+      // A Mac connection that doesn't prove itself in time is closed.
+      await this.ctx.storage.setAlarm(Date.now() + MAC_AUTH_MS);
     } else {
       server.send(JSON.stringify({ t: this.mac() ? 'mac-online' : 'mac-offline' }));
     }
     server.serializeAttachment(meta);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async alarm() {
+    for (const socket of this.ctx.getWebSockets('mac')) {
+      const meta = socket.deserializeAttachment();
+      if (!meta?.authed && Date.now() - (meta?.since ?? 0) >= MAC_AUTH_MS) socket.close(1008, 'Authentication timed out');
+    }
+  }
+
+  /** Short-lived TURN credentials, if the relay's owner set up Cloudflare TURN. Empty otherwise. */
+  async iceServers() {
+    const { TURN_KEY_ID: id, TURN_KEY_API_TOKEN: token } = this.env;
+    if (!id || !token) return [];
+    try {
+      const response = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ttl: TURN_TTL_SECONDS })
+      });
+      return response.ok ? cleanIceServers(await response.json()) : [];
+    } catch {
+      return [];
+    }
   }
 
   mac() {
@@ -85,9 +125,12 @@ export class Room extends DurableObject {
       for (const other of this.ctx.getWebSockets('mac')) if (other !== socket) other.close(1000, 'Replaced');
       meta.authed = true;
       socket.serializeAttachment(meta);
-      socket.send(JSON.stringify({ t: 'ready' }));
+      socket.send(JSON.stringify({ t: 'ready', ice: await this.iceServers() }));
       return this.broadcast({ t: 'mac-online' });
     }
+
+    // The Mac asks for fresh TURN credentials from time to time.
+    if (message.t === 'ice') return socket.send(JSON.stringify({ t: 'ice', ice: await this.iceServers() }));
 
     const target = this.phones().find(phone => phone.deserializeAttachment()?.cid === message.cid);
     if (message.t === 'to' && target) target.send(JSON.stringify(message.m));

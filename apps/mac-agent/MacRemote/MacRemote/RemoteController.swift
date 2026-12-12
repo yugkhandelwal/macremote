@@ -27,8 +27,9 @@ final class RemoteController {
     var onState: (State) -> Void = { _ in }
     /// Shows a pairing link, or nil to hide it.
     var onPairingLink: (String?) -> Void = { _ in }
-    /// Asks the owner whether to pair this phone. Returns nil to refuse, or whether to allow control.
-    var approvePairing: (String) async -> Bool? = { _ in nil }
+    /// Asks the owner whether to pair this phone, showing its name and the code on its screen.
+    /// Returns nil to refuse, or whether to allow control.
+    var approvePairing: (_ name: String, _ code: String) async -> Bool? = { _, _ in nil }
     /// The current session's details, or nil when no phone is connected.
     var onSession: (SessionSummary?) -> Void = { _ in }
     /// The paired phones or shared folders changed.
@@ -53,6 +54,10 @@ final class RemoteController {
     private var loop: Task<Void, Never>?
     private var relay: RelayClient?
     private var pairing: (secret: Data, expires: Date)?
+    /// Hello nonces seen recently, so a recorded hello can't be sent again.
+    private var recentHellos: [String: Date] = [:]
+    /// TURN servers from the relay, if its owner set them up. Shared with the phone in the signed offer.
+    private var iceServers: [[String: Any]] = []
     private var session: Session?
     private var lastCPU = (time: Date(), seconds: 0.0)
     private var lastEncode = (frames: 0, seconds: 0.0)
@@ -60,6 +65,7 @@ final class RemoteController {
 
     init(server: URL, testMode: Bool) throws {
         identity = try MacIdentity.loadOrCreate()
+        if identity.isNew { log.record("Moved this Mac's key into the Secure Enclave. Phones paired before must pair again.") }
         self.server = server
         self.testMode = testMode
         // After sleep the relay connection is usually dead; reconnect at once instead of waiting for a retry.
@@ -150,9 +156,13 @@ final class RemoteController {
             if self.relay === relay { self.relay = nil }
         }
         let keepAlive = Task {
+            var ticks = 0
             while !Task.isCancelled {
                 try await Task.sleep(for: .seconds(25))
                 try await relay.send(["t": "ping"])
+                // TURN credentials last two days; ask for fresh ones every six hours.
+                ticks += 1
+                if ticks % 864 == 0 { try await relay.send(["t": "ice"]) }
             }
         }
         defer { keepAlive.cancel() }
@@ -166,9 +176,14 @@ final class RemoteController {
                     "t": "auth", "pub": identity.publicKey, "sig": try identity.sign(Signed.room(identity.macId, nonce))
                 ])
             case "ready":
+                iceServers = (message["ice"] as? [[String: Any]]) ?? []
                 state = .ready
-                onStatus(phones.phones.isEmpty ? "Ready. Click Pair a Phone to add your phone." : "Ready for your phone")
+                onStatus(identity.isNew && phones.phones.isEmpty
+                    ? "This Mac's key is now kept in its Secure Enclave. Click Pair a Phone and scan the code again with your phone."
+                    : phones.phones.isEmpty ? "Ready. Click Pair a Phone to add your phone." : "Ready for your phone")
                 if testMode { startPairing() }
+            case "ice":
+                iceServers = (message["ice"] as? [[String: Any]]) ?? iceServers
             case "from":
                 if let cid = message["cid"] as? String, let body = message["m"] as? [String: Any] {
                     await handle(body, from: cid)
@@ -234,14 +249,16 @@ final class RemoteController {
         guard let pairing, pairing.expires > Date(),
               let phoneKey = message["pub"] as? String, let raw = Data(base64url: phoneKey), raw.count == 65,
               let proof = message["proof"] as? String,
-              DeviceKey.hmac(secret: pairing.secret, text: Signed.pairProof(identity.macId, phoneKey)) == proof else {
+              DeviceKey.validHMAC(proof, secret: pairing.secret, text: Signed.pairProof(identity.macId, phoneKey)) else {
             await reply(cid, ["t": "pair-denied", "reason": "expired"])
             return
         }
         // One use only, whatever the owner decides.
         cancelPairing()
-        let name = String((message["name"] as? String ?? "Phone").prefix(40))
-        let control = testMode ? true : await approvePairing(name)
+        let name = DeviceKey.cleanName(message["name"] as? String)
+        let code = DeviceKey.pairCode(secret: pairing.secret, macId: identity.macId, phoneKey: phoneKey)
+        if testMode { print("pairing code \(code)") }
+        let control = testMode ? true : await approvePairing(name, code)
         guard let control else {
             log.record("Pairing refused: \(name)")
             onStatus("Pairing refused")
@@ -280,7 +297,20 @@ final class RemoteController {
             await reply(cid, ["t": "denied", "reason": "not-paired"])
             return
         }
-        guard let phoneNonce = message["nonce"] as? String, phoneNonce.count >= 16, phoneNonce.count <= 64 else { return }
+        // The hello must be signed by the paired phone, recent, and not seen before. Otherwise anyone who
+        // learned a phone's public key could end its session or make this Mac start capturing.
+        let now = Date()
+        recentHellos = recentHellos.filter { now.timeIntervalSince($0.value) < 300 }
+        guard let phoneNonce = message["nonce"] as? String, phoneNonce.count >= 16, phoneNonce.count <= 64,
+              recentHellos[phoneNonce] == nil,
+              let time = (message["time"] as? NSNumber)?.int64Value, abs(now.timeIntervalSince1970 - Double(time) / 1000) < 120,
+              let signature = message["sig"] as? String,
+              DeviceKey.verify(publicKey: key, text: Signed.hello(identity.macId, key, nonce: phoneNonce, time: time), signature: signature) else {
+            log.record("Ignored an unsigned or stale hello for \(phone.name)")
+            await reply(cid, ["t": "hello-refused", "reason": "signature"])
+            return
+        }
+        recentHellos[phoneNonce] = now
         if let session {
             // The same phone reconnecting replaces its old session; another phone waits.
             guard session.phone.id == phone.id else {
@@ -366,14 +396,12 @@ final class RemoteController {
         session.source = source
         session.link.onActivity = { [clock = session.clock] in clock.touch() }
         session.link.onQuality = { sharp in Task { await source.setSharp(sharp) } }
-        session.activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Remote session"
-        )
-        try await source.start()
-
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan
-        configuration.iceServers = [RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])]
+        configuration.iceServers = [RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])] + iceServers.compactMap { server in
+            guard let urls = server["urls"] as? [String] ?? (server["urls"] as? String).map({ [$0] }) else { return nil }
+            return RTCIceServer(urlStrings: urls, username: server["username"] as? String, credential: server["credential"] as? String)
+        }
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peer = factory.peerConnection(with: configuration, constraints: constraints, delegate: nil),
               let sender = peer.add(factory.videoTrack(with: videoSource, trackId: "screen"), streamIds: ["macremote"]) else {
@@ -413,13 +441,15 @@ final class RemoteController {
         sender.parameters = parameters
 
         try await peer.setLocalDescription(peer.offer(for: constraints))
-        for _ in 0..<50 where peer.iceGatheringState != .complete { try await Task.sleep(for: .milliseconds(100)) }
+        try await Self.waitForCandidates(peer)
         guard let offer = peer.localDescription else { throw Failure("No network connection found") }
         let macNonce = Data.random(18).base64url
-        await reply(session.cid, [
+        var offerMessage: [String: Any] = [
             "t": "offer", "sdp": offer.sdp, "nonce": macNonce,
             "sig": try identity.sign(Signed.offer(identity.macId, phoneNonce: phoneNonce, macNonce: macNonce, sdp: offer.sdp))
-        ])
+        ]
+        if !iceServers.isEmpty { offerMessage["ice"] = iceServers }
+        await reply(session.cid, offerMessage)
 
         let answer = try await session.waitForAnswer(timeout: 30)
         guard let sdp = answer["sdp"] as? String, let signature = answer["sig"] as? String,
@@ -428,6 +458,11 @@ final class RemoteController {
                                signature: signature) else {
             throw Failure("The phone's answer was not signed by the paired key")
         }
+        // Only now, with the phone proven, start capturing the screen.
+        session.activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Remote session"
+        )
+        try await source.start()
 
         var control = session.phone.control
         if control && !testMode && !CapabilityProbe.controlWorks() {
@@ -485,9 +520,26 @@ final class RemoteController {
 
     private struct IdleTimeout: Error {}
 
+    /// Waits until the network routes are known: all of them, or a public one plus a moment for others,
+    /// or two seconds at most. Waiting for every route could take five seconds on some networks.
+    static func waitForCandidates(_ peer: RTCPeerConnection) async throws {
+        var publicSeenAt: Int?
+        for tick in 0..<40 where peer.iceGatheringState != .complete {
+            let sdp = peer.localDescription?.sdp ?? ""
+            if publicSeenAt == nil, sdp.contains("typ srflx") || sdp.contains("typ relay") { publicSeenAt = tick }
+            if let seen = publicSeenAt, tick - seen >= 5 { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// The phone asked which displays and windows it can see, or chose one.
     private func handleSourceRequest(_ message: [String: Any], session: Session, source: FrameSource,
                                      reply: @escaping ([String: Any]) -> Void) async {
+        // Choosing another display or a single window is for phones allowed to control this Mac.
+        guard session.phone.control else {
+            return reply(["t": message["t"] as? String == "source" ? "source" : "sources",
+                          "error": "This phone is view only, so it shows the main display. Allow control on your Mac to choose."])
+        }
         switch message["t"] as? String {
         case "sources":
             let current = (source as? ScreenSource)?.target ?? (source as? SyntheticSource)?.target ?? .mainDisplay
@@ -662,6 +714,8 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     /// `waitingForAccess` lets the phone explain that control waits for the Mac's Accessibility permission.
     func setMode(control: InputController?, waitingForAccess: Bool = false) {
         let message = #"{"t":"mode","control":\#(control != nil)\#(waitingForAccess ? #","why":"accessibility""# : "")}"#
+        // Tell the phone where the pointer is, so a zoomed-in picture can follow it.
+        control?.onCursor = { [weak self] x, y in self?.notify(["t": "cursor", "x": x, "y": y]) }
         let channel = lock.withLock {
             current?.stop()
             appliedBefore += current?.applied ?? 0
