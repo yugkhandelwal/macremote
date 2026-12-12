@@ -229,7 +229,7 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
           const message = JSON.parse(data);
           if (message.t === 'mode') {
             setEnabled(message.control === true);
-            onMode(message.control === true);
+            onMode(message.control === true, message.why);
           }
         } catch {}
       };

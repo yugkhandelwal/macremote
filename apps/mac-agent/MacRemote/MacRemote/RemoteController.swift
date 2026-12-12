@@ -1,0 +1,500 @@
+import AppKit
+import ApplicationServices
+import WebRTC
+
+/// Keeps this Mac reachable through the relay, pairs phones, and runs one signed session at a time.
+@MainActor
+final class RemoteController {
+    struct Failure: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) { errorDescription = message }
+    }
+
+    struct PairingRequest { let name: String }
+
+    var onStatus: (String) -> Void = { _ in }
+    var onState: (State) -> Void = { _ in }
+    /// Shows a pairing link, or nil to hide it.
+    var onPairingLink: (String?) -> Void = { _ in }
+    /// Asks the owner whether to pair this phone. Returns nil to refuse, or whether to allow control.
+    var approvePairing: (String) async -> Bool? = { _ in nil }
+
+    enum State: Equatable { case off, connecting, ready, inSession(String) }
+
+    let phones = PairedPhones()
+    private let identity: MacIdentity
+    private let server: URL
+    private let testMode: Bool
+    private let factory = RTCPeerConnectionFactory(encoderFactory: SharpEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
+    private var loop: Task<Void, Never>?
+    private var relay: RelayClient?
+    private var pairing: (secret: Data, expires: Date)?
+    private var session: Session?
+    private var lastCPU = (time: Date(), seconds: 0.0)
+    private var lastEncode = (frames: 0, seconds: 0.0)
+    private(set) var state = State.off { didSet { onState(state) } }
+
+    init(server: URL, testMode: Bool) throws {
+        identity = try MacIdentity.loadOrCreate()
+        self.server = server
+        self.testMode = testMode
+    }
+
+    var isOn: Bool { loop != nil }
+
+    // MARK: Relay connection
+
+    func turnOn() {
+        guard loop == nil else { return }
+        state = .connecting
+        loop = Task {
+            var delay = 1.0
+            while !Task.isCancelled {
+                do {
+                    try await serveRelay()
+                    delay = 1
+                } catch is CancellationError {
+                    break
+                } catch {
+                    if Task.isCancelled { break }
+                    onStatus("Can't reach the relay. Retrying… (\(error.localizedDescription))")
+                }
+                state = .connecting
+                try? await Task.sleep(for: .seconds(delay))
+                delay = min(delay * 2, 30)
+            }
+        }
+    }
+
+    func turnOff() {
+        loop?.cancel()
+        loop = nil
+        endSession(reason: "Remote access turned off")
+        relay?.close()
+        relay = nil
+        cancelPairing()
+        state = .off
+        onStatus("Remote access is off")
+    }
+
+    private func serveRelay() async throws {
+        var components = URLComponents(url: server, resolvingAgainstBaseURL: false)!
+        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        components.path = "/ws/mac/\(identity.macId)"
+        let relay = RelayClient(url: components.url!)
+        self.relay = relay
+        defer {
+            relay.close()
+            if self.relay === relay { self.relay = nil }
+        }
+        let keepAlive = Task {
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(25))
+                try await relay.send(["t": "ping"])
+            }
+        }
+        defer { keepAlive.cancel() }
+        while true {
+            try Task.checkCancellation()
+            let message = try await relay.receive()
+            switch message["t"] as? String {
+            case "challenge":
+                guard let nonce = message["nonce"] as? String else { throw Failure("Bad challenge") }
+                try await relay.send([
+                    "t": "auth", "pub": identity.publicKey, "sig": try identity.sign(Signed.room(identity.macId, nonce))
+                ])
+            case "ready":
+                state = .ready
+                onStatus(phones.phones.isEmpty ? "Ready. Click Pair a Phone to add your phone." : "Ready for your phone")
+                if testMode { startPairing() }
+            case "from":
+                if let cid = message["cid"] as? String, let body = message["m"] as? [String: Any] {
+                    await handle(body, from: cid)
+                }
+            case "gone":
+                if let cid = message["cid"] as? String { session?.phoneLeftRelay(cid) }
+            default:
+                break
+            }
+        }
+    }
+
+    private func reply(_ cid: String, _ message: [String: Any]) async {
+        try? await relay?.send(["t": "to", "cid": cid, "m": message])
+    }
+
+    private func handle(_ message: [String: Any], from cid: String) async {
+        switch message["t"] as? String {
+        case "pair-request":
+            await handlePairing(message, from: cid)
+        case "hello":
+            await handleHello(message, from: cid)
+        case "answer":
+            session?.receiveAnswer(message, from: cid)
+        case "stats":
+            if session?.cid == cid {
+                let keys = ["fps", "width", "height", "decoded", "dropped", "lost", "kbps", "rttMs", "bufferMs", "decodeMs", "processMs", "route"]
+                print("phone " + keys.compactMap { key in message[key].map { "\(key)=\($0)" } }.joined(separator: " "))
+            }
+        case "bye":
+            if session?.cid == cid { endSession(reason: "Your phone disconnected") }
+        default:
+            break
+        }
+    }
+
+    // MARK: Pairing
+
+    func startPairing() {
+        let secret = Data.random(16)
+        pairing = (secret, Date().addingTimeInterval(300))
+        let link = "\(server.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/#pair=\(identity.macId).\(secret.base64url)"
+        onPairingLink(link)
+        if testMode { print("pairing link \(link)") }
+        onStatus("Scan the code with your phone's camera within 5 minutes")
+        Task {
+            try? await Task.sleep(for: .seconds(300))
+            if let pairing, pairing.secret == secret {
+                cancelPairing()
+                onStatus("Pairing code expired")
+            }
+        }
+    }
+
+    func cancelPairing() {
+        pairing = nil
+        onPairingLink(nil)
+    }
+
+    private func handlePairing(_ message: [String: Any], from cid: String) async {
+        guard let pairing, pairing.expires > Date(),
+              let phoneKey = message["pub"] as? String, let raw = Data(base64url: phoneKey), raw.count == 65,
+              let proof = message["proof"] as? String,
+              DeviceKey.hmac(secret: pairing.secret, text: Signed.pairProof(identity.macId, phoneKey)) == proof else {
+            await reply(cid, ["t": "pair-denied", "reason": "expired"])
+            return
+        }
+        // One use only, whatever the owner decides.
+        cancelPairing()
+        let name = String((message["name"] as? String ?? "Phone").prefix(40))
+        let control = testMode ? true : await approvePairing(name)
+        guard let control else {
+            onStatus("Pairing refused")
+            await reply(cid, ["t": "pair-denied", "reason": "refused"])
+            return
+        }
+        do {
+            try phones.add(PairedPhone(id: DeviceKey.id(for: raw), name: name, publicKey: phoneKey, control: control, pairedAt: Date()))
+            await reply(cid, [
+                "t": "pair-ok", "macPub": identity.publicKey, "sig": try identity.sign(Signed.paired(identity.macId, phoneKey))
+            ])
+            onStatus("Paired \(name)")
+            onState(state)
+        } catch {
+            onStatus("Pairing failed: \(error.localizedDescription)")
+            await reply(cid, ["t": "pair-denied", "reason": "error"])
+        }
+    }
+
+    func removePhone(id: String) {
+        if session?.phone.id == id { endSession(reason: "Phone removed") }
+        try? phones.remove(id: id)
+        onState(state)
+    }
+
+    // MARK: Sessions
+
+    private func handleHello(_ message: [String: Any], from cid: String) async {
+        guard let key = message["pub"] as? String, let phone = phones.phone(withKey: key) else {
+            await reply(cid, ["t": "denied", "reason": "not-paired"])
+            return
+        }
+        guard let phoneNonce = message["nonce"] as? String, phoneNonce.count >= 16, phoneNonce.count <= 64 else { return }
+        if let session {
+            // The same phone reconnecting replaces its old session; another phone waits.
+            guard session.phone.id == phone.id else {
+                await reply(cid, ["t": "busy"])
+                return
+            }
+            endSession(reason: nil)
+        }
+        let session = Session(phone: phone, cid: cid)
+        self.session = session
+        state = .inSession(phone.name)
+        onStatus("\(phone.name) is connecting…")
+        session.task = Task {
+            do {
+                try await run(session, phoneNonce: phoneNonce)
+                if self.session === session { endSession(reason: "\(phone.name) disconnected") }
+            } catch is CancellationError {
+            } catch {
+                if self.session === session { endSession(reason: "Connection to \(phone.name) failed: \(error.localizedDescription)") }
+            }
+        }
+    }
+
+    func endSession(reason: String?) {
+        guard let session else { return }
+        self.session = nil
+        session.task?.cancel()
+        session.cleanUp()
+        let cid = session.cid
+        Task { await reply(cid, ["t": "ended"]) }
+        if state != .off { state = relay == nil ? .connecting : .ready }
+        if let reason { onStatus(reason) }
+    }
+
+    private func run(_ session: Session, phoneNonce: String) async throws {
+        let source: FrameSource
+        if testMode {
+            let synthetic = SyntheticSource()
+            session.link.onInput = { synthetic.toggleMarker() }
+            source = synthetic
+        } else {
+            source = ScreenSource()
+        }
+        let videoSource = factory.videoSource(forScreenCast: true)
+        let capturer = RTCVideoCapturer(delegate: videoSource)
+        source.onFrame = { buffer in
+            videoSource.capturer(capturer, didCapture: RTCVideoFrame(
+                buffer: RTCCVPixelBuffer(pixelBuffer: buffer), rotation: ._0,
+                timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)
+            ))
+        }
+        source.onStop = { [weak self] _ in Task { @MainActor in self?.endSession(reason: "Screen capture stopped") } }
+        session.source = source
+        session.link.onQuality = { sharp in Task { await source.setSharp(sharp) } }
+        session.activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Remote session"
+        )
+        try await source.start()
+
+        let configuration = RTCConfiguration()
+        configuration.sdpSemantics = .unifiedPlan
+        configuration.iceServers = [RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])]
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        guard let peer = factory.peerConnection(with: configuration, constraints: constraints, delegate: nil),
+              let sender = peer.add(factory.videoTrack(with: videoSource, trackId: "screen"), streamIds: ["macremote"]) else {
+            throw Failure("Could not create the video connection")
+        }
+        session.peer = peer
+        let channelConfiguration = RTCDataChannelConfiguration()
+        channelConfiguration.isOrdered = true
+        guard let channel = peer.dataChannel(forLabel: "input", configuration: channelConfiguration) else {
+            throw Failure("Could not create the control channel")
+        }
+        channel.delegate = session.link
+        session.channel = channel
+        let parameters = sender.parameters
+        parameters.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
+        for encoding in parameters.encodings {
+            encoding.maxBitrateBps = 20_000_000
+            encoding.maxFramerate = NSNumber(value: streamFrameRate)
+        }
+        sender.parameters = parameters
+
+        try await peer.setLocalDescription(peer.offer(for: constraints))
+        for _ in 0..<50 where peer.iceGatheringState != .complete { try await Task.sleep(for: .milliseconds(100)) }
+        guard let offer = peer.localDescription else { throw Failure("No network connection found") }
+        let macNonce = Data.random(18).base64url
+        await reply(session.cid, [
+            "t": "offer", "sdp": offer.sdp, "nonce": macNonce,
+            "sig": try identity.sign(Signed.offer(identity.macId, phoneNonce: phoneNonce, macNonce: macNonce, sdp: offer.sdp))
+        ])
+
+        let answer = try await session.waitForAnswer(timeout: 30)
+        guard let sdp = answer["sdp"] as? String, let signature = answer["sig"] as? String,
+              DeviceKey.verify(publicKey: session.phone.publicKey,
+                               text: Signed.answer(identity.macId, macNonce: macNonce, phoneNonce: phoneNonce, sdp: sdp),
+                               signature: signature) else {
+            throw Failure("The phone's answer was not signed by the paired key")
+        }
+
+        var control = session.phone.control
+        if control && !testMode && !AXIsProcessTrusted() {
+            _ = CapabilityProbe.checkAccessibility()
+            control = false
+            onStatus("View only until you allow MacRemote in System Settings › Privacy & Security › Accessibility")
+        }
+        // Allowed control but missing the permission: control starts as soon as it is granted.
+        var waitingForAccess = session.phone.control && !control
+        session.link.setMode(control: control ? InputController(dryRun: testMode) : nil, waitingForAccess: waitingForAccess)
+        try await peer.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: sdp))
+
+        var lostFor = 0.0
+        var ticks = 0
+        var announced = false
+        while true {
+            try await Task.sleep(for: .milliseconds(500))
+            ticks += 1
+            if waitingForAccess, ticks % 4 == 0, AXIsProcessTrusted() {
+                waitingForAccess = false
+                control = true
+                session.link.setMode(control: InputController(dryRun: testMode))
+                onStatus("\(session.phone.name) is controlling this Mac")
+            }
+            switch peer.connectionState {
+            case .connected:
+                lostFor = 0
+                if !announced {
+                    announced = true
+                    onStatus("\(session.phone.name) is \(control ? "controlling" : "viewing") this Mac")
+                }
+            case .failed, .closed:
+                return
+            default:
+                lostFor += 0.5
+            }
+            if lostFor > (announced ? 8 : 20) { return }
+            if ticks % 10 == 0, peer.connectionState == .connected { await logStats(peer) }
+        }
+    }
+
+    private func logStats(_ peer: RTCPeerConnection) async {
+        let report = await peer.statistics()
+        guard let video = report.statistics.values.first(where: { $0.type == "outbound-rtp" })?.values else { return }
+        func number(_ key: String) -> Int { (video[key] as? NSNumber)?.intValue ?? 0 }
+        let pair = report.statistics.values.first { $0.type == "candidate-pair" && $0.values["nominated"] as? Bool == true }
+        let roundTrip = (pair?.values["currentRoundTripTime"] as? NSNumber)?.doubleValue ?? 0
+        let local = (pair?.values["localCandidateId"] as? String).flatMap { report.statistics[$0]?.values["candidateType"] as? String } ?? "?"
+        let remote = (pair?.values["remoteCandidateId"] as? String).flatMap { report.statistics[$0]?.values["candidateType"] as? String } ?? "?"
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let seconds = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+            + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        let now = Date()
+        let cpu = (seconds - lastCPU.seconds) / max(0.1, now.timeIntervalSince(lastCPU.time)) * 100
+        lastCPU = (now, seconds)
+        let encoded = (frames: number("framesEncoded"), seconds: (video["totalEncodeTime"] as? NSNumber)?.doubleValue ?? 0)
+        let encodeMs = encoded.frames > lastEncode.frames
+            ? Int((encoded.seconds - lastEncode.seconds) / Double(encoded.frames - lastEncode.frames) * 1000) : 0
+        lastEncode = encoded
+        print("mac fps=\(number("framesPerSecond")) size=\(number("frameWidth"))x\(number("frameHeight")) encodeMs=\(encodeMs)",
+              "bytes=\(number("bytesSent")) rttMs=\(Int(roundTrip * 1000)) route=\(local)-\(remote) cpu=\(Int(cpu))%")
+    }
+}
+
+/// One phone's connection, from hello to hang-up.
+@MainActor
+private final class Session {
+    let phone: PairedPhone
+    let cid: String
+    let link = InputLink()
+    var task: Task<Void, Never>?
+    var source: FrameSource?
+    var peer: RTCPeerConnection?
+    var channel: RTCDataChannel?
+    var activity: NSObjectProtocol?
+    private var answer: [String: Any]?
+    private var waiter: CheckedContinuation<[String: Any], Error>?
+
+    init(phone: PairedPhone, cid: String) {
+        self.phone = phone
+        self.cid = cid
+    }
+
+    func receiveAnswer(_ message: [String: Any], from sender: String) {
+        guard sender == cid, answer == nil else { return }
+        answer = message
+        waiter?.resume(returning: message)
+        waiter = nil
+    }
+
+    func phoneLeftRelay(_ sender: String) {
+        // Video may continue directly; only fail if we were still waiting for the answer.
+        guard sender == cid, answer == nil else { return }
+        waiter?.resume(throwing: RemoteController.Failure("Your phone left before connecting"))
+        waiter = nil
+    }
+
+    func waitForAnswer(timeout: Double) async throws -> [String: Any] {
+        if let answer { return answer }
+        let timer = Task { [weak self] in
+            try await Task.sleep(for: .seconds(timeout))
+            self?.waiter?.resume(throwing: RemoteController.Failure("Your phone did not answer"))
+            self?.waiter = nil
+        }
+        defer { timer.cancel() }
+        return try await withCheckedThrowingContinuation { waiter = $0 }
+    }
+
+    func cleanUp() {
+        waiter?.resume(throwing: CancellationError())
+        waiter = nil
+        link.input?.stop()
+        channel?.close()
+        peer?.close()
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+        let source = source
+        source?.onFrame = nil
+        Task { await source?.stop() }
+    }
+}
+
+/// Receives the phone's input messages for one connection.
+final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: InputController?
+    private var mode: Data?
+    /// Test mode only: called for every input message, before it is handled.
+    var onInput: (() -> Void)?
+    /// The phone chose Sharp (true) or Fast. Allowed in view-only sessions too.
+    var onQuality: ((Bool) -> Void)?
+
+    var input: InputController? { lock.withLock { current } }
+
+    /// Sets what the phone may do, and tells it now if the channel is already open.
+    /// `waitingForAccess` lets the phone explain that control waits for the Mac's Accessibility permission.
+    func setMode(control: InputController?, waitingForAccess: Bool = false) {
+        let message = #"{"t":"mode","control":\#(control != nil)\#(waitingForAccess ? #","why":"accessibility""# : "")}"#
+        let channel = lock.withLock {
+            current?.stop()
+            current = control
+            mode = Data(message.utf8)
+            return open
+        }
+        channel?.sendData(RTCDataBuffer(data: Data(message.utf8), isBinary: false))
+    }
+    private var open: RTCDataChannel?
+
+    func dataChannelDidChangeState(_ channel: RTCDataChannel) {
+        switch channel.readyState {
+        case .open:
+            if let mode = lock.withLock({ open = channel; return mode }) { channel.sendData(RTCDataBuffer(data: mode, isBinary: false)) }
+        case .closing, .closed:
+            lock.withLock { open = nil }
+            input?.stop()
+        default:
+            break
+        }
+    }
+
+    func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary else { return }
+        if buffer.data.count < 64, let message = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any],
+           message["t"] as? String == "quality" {
+            onQuality?(message["v"] as? String != "fast")
+            return
+        }
+        onInput?()
+        input?.handle(buffer.data)
+    }
+}
+
+/// WebRTC negotiates H.264 level 3.1, which limits a frame to about 1184 × 768. The phone's hardware
+/// decoder handles far more, so encode at level 5.2 (Retina resolution); the decoder reads the level from the stream.
+final class SharpEncoderFactory: NSObject, RTCVideoEncoderFactory {
+    private let base = RTCDefaultVideoEncoderFactory()
+
+    func supportedCodecs() -> [RTCVideoCodecInfo] { base.supportedCodecs() }
+
+    func createEncoder(_ info: RTCVideoCodecInfo) -> (any RTCVideoEncoder)? {
+        guard info.name == kRTCVideoCodecH264Name, let level = info.parameters["profile-level-id"], level.count == 6 else {
+            return base.createEncoder(info)
+        }
+        var parameters = info.parameters
+        parameters["profile-level-id"] = level.prefix(4) + "34"
+        return base.createEncoder(RTCVideoCodecInfo(name: info.name, parameters: parameters))
+    }
+}

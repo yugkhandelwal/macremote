@@ -20,8 +20,8 @@ Phone browser ↔ signaling service; phone ↔ WebRTC peer; Mac agent ↔ macOS 
 | Secrets leak through source/CI/logs | Root ignore rules, no secrets in repo, masked CI secrets, logs without sensitive payloads. |
 | Public unauthenticated Phase 0 server | Bind to `127.0.0.1` only, refuse non-loopback host. Do not deploy it. |
 
-The Phase 1 Wi-Fi server (`lan-server.mjs`) listens on the local network over plain HTTP, guarded by a per-run link token and owner approval of each viewer. Someone able to intercept home Wi-Fi traffic could read the token or substitute a viewer, so it is for a trusted network only and must not be port-forwarded.
+From Phase 3 the phone page and relay are served over HTTPS from Cloudflare, replacing the Phase 1 Wi-Fi server. Devices pair with signed keys (ADR 0003): the relay cannot join a session, read the video, or approve a phone, but it can block or delay connections and sees connection metadata such as IP addresses. A lost phone is removed with **Remove** on the Mac. Anyone holding an unlocked paired phone can connect while remote access is on.
 
 From Phase 2 an approved phone can click and type as the owner. Control needs a separate **Allow Control** choice and the macOS Accessibility grant. Input exists only for the live connection and is released when it ends, and messages are size- and rate-limited. Anyone who gets control can do anything the signed-in user can, so approve only your own phone.
 
-Phase 0 WebSocket framing is a local experiment, not a hardened production transport. No screen, input, clipboard, or file messages are accepted by it.
+The relay forwards only connection setup. Screen, input, and future clipboard and file data never pass through it.

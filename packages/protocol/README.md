@@ -1,4 +1,4 @@
-# Experimental protocol v0
+# MacRemote protocol
 
 ## Phase 2 input messages
 
@@ -16,20 +16,19 @@ Sent from the phone to the Mac as JSON text on the WebRTC data channel `input`. 
 
 The Mac sends `{"t":"mode","control":true}` or `false` when the channel opens. Messages over 2 KB or beyond 400 per second are dropped.
 
-## Phase 0 local hello
+## Phase 3 relay messages
 
-The Phase 0 service accepts only a localhost WebSocket `hello` message. It does **not** implement pairing, authentication, WebRTC offer/answer/ICE forwarding, or any remote-control command. Do not deploy it publicly.
+Sent as JSON text over WebSockets to the relay: the Mac at `/ws/mac/<macId>`, phones at `/ws/phone/<macId>`. The relay wraps phone messages as `{"t":"from","cid":…,"m":…}` for the Mac and delivers the Mac's `{"t":"to","cid":…,"m":…}` to that phone. Messages are limited to 64 KB and a per-minute rate.
 
-Envelope fields:
+| From | Message | Meaning |
+| --- | --- | --- |
+| Relay → Mac | `challenge {nonce}` | Mac answers `auth {pub, sig}` signing `macremote-room\n<macId>\n<nonce>` |
+| Relay → phone | `mac-online`, `mac-offline` | Whether the Mac is connected |
+| Phone → Mac | `pair-request {pub, name, proof}` | `proof` is HMAC-SHA256 with the QR secret over `macremote-pair\n<macId>\n<pub>` |
+| Mac → phone | `pair-ok {macPub, sig}` or `pair-denied {reason}` | `sig` covers `macremote-paired\n<macId>\n<pub>` |
+| Phone → Mac | `hello {pub, nonce}` | Ask for a session |
+| Mac → phone | `offer {sdp, nonce, sig}`, `denied`, `busy` | `sig` covers `macremote-offer\n<macId>\n<phoneNonce>\n<macNonce>\n<sdp>` |
+| Phone → Mac | `answer {sdp, sig}` | `sig` covers `macremote-answer\n<macId>\n<macNonce>\n<phoneNonce>\n<sdp>` |
+| Either | `bye`, `ended`, `stats` | Hang up, or report playback numbers |
 
-```json
-{"version":0,"type":"hello","requestId":"example-1","payload":{}}
-```
-
-Successful response:
-
-```json
-{"version":0,"type":"hello-ack","requestId":"example-1","payload":{"phase":0}}
-```
-
-Maximum client frame payload: 8192 bytes. Unsupported messages receive an `error` reply. Version 1 will define authenticated pairing, SDP offer/answer, ICE candidate, session termination, message expiry, and device identity binding before any internet deployment.
+Keys are P-256 (raw uncompressed, base64url); signatures are ECDSA SHA-256 in 64-byte r‖s form. A device ID is the first 22 base64url characters of the SHA-256 of its public key.

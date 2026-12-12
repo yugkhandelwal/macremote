@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { base64url, challengeText, fromBase64url, macIdFor, parseRoute, verifyMacAuth, withinRate } from '../src/protocol.js';
+
+async function macKey() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+  return { pair, raw, macId: await macIdFor(raw) };
+}
+
+async function sign(pair, text) {
+  return base64url(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(text))));
+}
+
+test('routes only well-formed room paths', () => {
+  assert.deepEqual(parseRoute('/ws/mac/abcdefghijklmnopqrstuv'), { role: 'mac', macId: 'abcdefghijklmnopqrstuv' });
+  assert.deepEqual(parseRoute('/ws/phone/ABCDEFGHIJ_-0123456789'), { role: 'phone', macId: 'ABCDEFGHIJ_-0123456789' });
+  for (const path of ['/ws/mac/short', '/ws/admin/abcdefghijklmnopqrstuv', '/ws/phone/abcdefghijklmnopqrstuv/x', '/ws/phone/abcdefghijklmnopqrs%2F']) {
+    assert.equal(parseRoute(path), null, path);
+  }
+});
+
+test('base64url round-trips and rejects other alphabets', () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(40));
+  assert.deepEqual(fromBase64url(base64url(bytes)), bytes);
+  assert.throws(() => fromBase64url('a+b/'));
+});
+
+test('a Mac proves its room with a signature from the matching key', async () => {
+  const mac = await macKey();
+  const nonce = 'nonce-1';
+  const message = { t: 'auth', pub: base64url(mac.raw), sig: await sign(mac.pair, challengeText(mac.macId, nonce)) };
+  assert.equal(await verifyMacAuth(mac.macId, nonce, message), true);
+  assert.equal(await verifyMacAuth(mac.macId, 'other-nonce', message), false, 'replayed challenge');
+
+  const intruder = await macKey();
+  const forged = { t: 'auth', pub: base64url(intruder.raw), sig: await sign(intruder.pair, challengeText(mac.macId, nonce)) };
+  assert.equal(await verifyMacAuth(mac.macId, nonce, forged), false, 'key does not match room');
+  assert.equal(await verifyMacAuth(mac.macId, nonce, { t: 'auth', pub: 'x', sig: 'y' }), false);
+  assert.equal(await verifyMacAuth(mac.macId, nonce, null), false);
+});
+
+test('rate limit resets each minute', () => {
+  const meta = { role: 'phone', count: 0, windowStart: 0 };
+  for (let i = 0; i < 120; i++) assert.equal(withinRate(meta, 1000), true);
+  assert.equal(withinRate(meta, 1000), false);
+  assert.equal(withinRate(meta, 61_001), true);
+});

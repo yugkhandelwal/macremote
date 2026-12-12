@@ -4,7 +4,7 @@ Goal: use the Mac from the phone over home Wi-Fi with pointer, clicks, scroll, t
 
 ## Using it
 
-Start sharing as in `docs/phase-1-status.md`. When a phone connects, the Mac asks **Don't Allow**, **View Only** or **Allow Control**. Control also needs MacRemote turned on in System Settings → Privacy & Security → Accessibility; until it is, the phone gets view only.
+Since Phase 3, the choice of **View Only** or **Allow Control** is made once, when you pair the phone (`docs/phase-3-status.md`). Control also needs MacRemote turned on in System Settings → Privacy & Security → Accessibility; until it is, the phone gets view only.
 
 | On the phone | On the Mac |
 | --- | --- |

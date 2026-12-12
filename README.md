@@ -1,60 +1,53 @@
 # MacRemote
 
-Personal Mac remote-control app, in Phase 2: the owner views the live Mac screen on an iPhone over home Wi-Fi and can control it once approved on the Mac. See `docs/phase-2-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+Personal Mac remote-control app, in Phase 3: a paired iPhone views and controls the Mac from any network. See `docs/phase-3-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
 
 ## Layout
 
 - `apps/mac-agent/MacRemote/MacRemote.xcodeproj`: macOS AppKit app and native capability checks.
-- `apps/phone-web`: local phone viewer placeholder.
-- `services/signaling`: localhost-only WebSocket signaling experiment.
-- `packages/protocol`: version 0 experimental message contract.
+- `apps/phone-web/public`: the phone page.
+- `services/signaling`: Cloudflare Worker relay that also serves the phone page.
+- `packages/protocol`: relay and input message formats.
 - `docs`: project plans, architecture, threat model, test matrix, decisions, and spike results.
 
 ## Requirements
 
 - macOS 15 or later, Xcode 16 or later for the ScreenCaptureKit API path used here.
-- Node.js 26.3.0 for the local web and signaling scaffolds (see `.nvmrc`). No npm dependencies are required.
+- Node.js 26.3.0 (see `.nvmrc`). The relay uses Wrangler, pinned in `services/signaling/package-lock.json`; run `npm ci` there.
+- A free Cloudflare account to host the relay and phone page.
 - The owner's iPhone 13 Pro Max and Safari/Chrome for the WebRTC playback gate; exact OS and browser versions remain to be recorded in `docs/test-matrix.md`.
 
 ## Mac app
 
-Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. The app has buttons to check screen capture and Accessibility permissions. An explicit **Test Pointer Event** button sends a one-pixel local pointer movement and restores its position after Accessibility permission is granted. **Check H.264 Encoder** encodes one synthetic frame without saving it. **Start Screen Sharing** shows your live screen to one phone you approve; see `docs/phase-1-status.md`. **Test Pattern Demo** sends synthetic colors over local Wi-Fi when the temporary demo server is running; see `tools/webrtc-spike/README.md`. Permission grants are performed by macOS. Remote input runs only for a phone you choose **Allow Control** for.
+Open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` in Xcode and run the shared `MacRemote` scheme on My Mac. Click **Turn On Remote Access**, then **Pair a Phone** and scan the code with the phone. The Mac connects out to a relay; nothing on your router changes. Set the relay address with:
+
+```sh
+defaults write com.yugkhandelwal.MacRemote ServerURL https://macremote.<your-subdomain>.workers.dev
+```
+
+The project signs with **MacRemote Local Signing**, a self-signed certificate in your login keychain. Create it once with `tools/make-signing-cert.sh`. A stable signature keeps macOS's Screen Recording and Accessibility permissions across rebuilds; ad hoc signing loses them on every build.
 
 Command-line build:
 
 ```sh
 xcodebuild -project apps/mac-agent/MacRemote/MacRemote.xcodeproj \
   -scheme MacRemote -destination 'platform=macOS' \
-  -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO build
+  -derivedDataPath .build/xcode build
 ```
 
-## Local web and signaling
+## Relay and phone page
 
-From separate terminals at the repository root:
+The phone page includes jsQR 1.4.0 (Apache-2.0, `apps/phone-web/public/vendor`) for scanning the pairing code on iPhone, where Safari has no built-in QR decoder.
 
-```sh
-node services/signaling/server.mjs
-node apps/phone-web/server.mjs
-```
+`services/signaling` is a Cloudflare Worker that serves the phone page (`apps/phone-web/public`) and relays connection setup. Run it locally with `npm run dev --prefix services/signaling` (after `npm ci` there), or deploy it with `npm run deploy --prefix services/signaling` after `npx wrangler login`.
 
-Open `http://127.0.0.1:8080` on this Mac. `curl http://127.0.0.1:8787/health` checks the signaling service. Both servers bind to `127.0.0.1` by default; the phone cannot reach them yet. The signaling WebSocket has no pairing or authentication and **must not be exposed to a public network**.
-
-Run local checks:
+Tests:
 
 ```sh
 npm test --prefix services/signaling
 npm test --prefix apps/phone-web
 git diff --check
 ```
-
-Optional feasibility probes:
-
-```sh
-sh tools/run-h264-probe.sh
-sh tools/webrtc-spike/run.sh
-```
-
-The H.264 command probe returned VideoToolbox errors `-12903` and `-12908` in this restricted command environment. The Xcode app encoded one synthetic 640 × 360 frame of 763 bytes. Its pinned WebRTC package created a sender and encoded 417 synthetic frames in a 30-second iPhone Safari connection. On 12 December 2026 the owner confirmed visible moving video on the iPhone (221 frames encoded in 30 seconds).
 
 ## Status
 

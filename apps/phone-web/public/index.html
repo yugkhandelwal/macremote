@@ -12,10 +12,17 @@
   <video id="video" autoplay playsinline muted></video>
   <main id="panel">
     <h1>MacRemote</h1>
-    <p id="status" role="status">See your Mac's screen on this phone.</p>
-    <button id="connect">Connect</button>
+    <p id="status" role="status">Loading…</p>
+    <button id="connect" hidden>Try Again</button>
+    <button id="scan" hidden>Scan Pairing Code</button>
   </main>
+  <div id="scanner" hidden>
+    <video id="camera" playsinline muted></video>
+    <p id="scan-hint" role="status"></p>
+    <button id="scan-cancel">Cancel</button>
+  </div>
   <p id="stats" hidden></p>
+  <button id="quality" hidden aria-label="Picture: Sharp. Tap for Fast">Sharp</button>
   <textarea id="keyboard-input" aria-label="Type on the Mac" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
   <nav id="toolbar" aria-label="Mac controls" hidden>
     <button data-action="keyboard" aria-label="Show keyboard">Type</button>

@@ -14,4 +14,10 @@ body.control video { height: calc(100% - env(safe-area-inset-bottom) - 56px); }
 #toolbar button[aria-pressed="true"] { background: #0a6cff; }
 #keyboard-input { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; resize: none; }
 body.control #stats { bottom: calc(env(safe-area-inset-bottom) + 62px); }
+#quality { position: fixed; top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 8px); min-height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(28, 28, 30, 0.8); font-size: 14px; font-weight: 500; }
 #stats { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 8px); max-width: none; text-align: center; font-size: 13px; color: #b0b0b5; pointer-events: none; }
+#panel #scan { margin-top: 12px; background: #3a3a3c; }
+#scanner { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); background: #000; }
+#scanner[hidden] { display: none; }
+#camera { width: min(100%, 480px); aspect-ratio: 1; object-fit: cover; border-radius: 16px; }
+#scan-hint { margin: 0; max-width: 32ch; text-align: center; color: #e5e5ea; }

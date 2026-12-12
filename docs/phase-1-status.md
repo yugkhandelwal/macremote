@@ -1,5 +1,7 @@
 # Phase 1 status: local video
 
+> Phase 3 replaced the Wi-Fi server described below with the Cloudflare relay and pairing; see `docs/phase-3-status.md`.
+
 Goal: see the Mac's live screen on the phone over home Wi-Fi. View only; no remote input.
 
 ## How to run

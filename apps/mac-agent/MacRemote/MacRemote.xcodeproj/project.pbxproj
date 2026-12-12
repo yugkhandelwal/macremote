@@ -10,11 +10,12 @@
 		A00100000000000000000001 /* MacRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000001 /* MacRemoteApp.swift */; };
 		A00100000000000000000003 /* CapabilityProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000003 /* CapabilityProbe.swift */; };
 		A00100000000000000000005 /* VideoEncodeProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000005 /* VideoEncodeProbe.swift */; };
-		A00100000000000000000006 /* LanSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000006 /* LanSender.swift */; };
 		A00100000000000000000007 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A00900000000000000000002 /* WebRTC */; };
 		A00100000000000000000008 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000008 /* FrameSource.swift */; };
-		A00100000000000000000009 /* ShareController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000009 /* ShareController.swift */; };
 		A00100000000000000000010 /* InputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000010 /* InputController.swift */; };
+		A00100000000000000000011 /* RemoteController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000011 /* RemoteController.swift */; };
+		A00100000000000000000012 /* Identity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000012 /* Identity.swift */; };
+		A00100000000000000000013 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000013 /* RelayClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,10 +23,11 @@
 		A00200000000000000000003 /* CapabilityProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityProbe.swift; sourceTree = "<group>"; };
 		A00200000000000000000004 /* MacRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00200000000000000000005 /* VideoEncodeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEncodeProbe.swift; sourceTree = "<group>"; };
-		A00200000000000000000006 /* LanSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LanSender.swift; path = ../../../../tools/webrtc-spike/Sources/MacRemoteWebRTCSpike/LanSender.swift; sourceTree = "<group>"; };
 		A00200000000000000000008 /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
-		A00200000000000000000009 /* ShareController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareController.swift; sourceTree = "<group>"; };
 		A00200000000000000000010 /* InputController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputController.swift; sourceTree = "<group>"; };
+		A00200000000000000000011 /* RemoteController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteController.swift; sourceTree = "<group>"; };
+		A00200000000000000000012 /* Identity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Identity.swift; sourceTree = "<group>"; };
+		A00200000000000000000013 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -54,10 +56,11 @@
 				A00200000000000000000001 /* MacRemoteApp.swift */,
 				A00200000000000000000003 /* CapabilityProbe.swift */,
 				A00200000000000000000005 /* VideoEncodeProbe.swift */,
-				A00200000000000000000009 /* ShareController.swift */,
 				A00200000000000000000010 /* InputController.swift */,
+				A00200000000000000000013 /* RelayClient.swift */,
+				A00200000000000000000012 /* Identity.swift */,
+				A00200000000000000000011 /* RemoteController.swift */,
 				A00200000000000000000008 /* FrameSource.swift */,
-				A00200000000000000000006 /* LanSender.swift */,
 			);
 			path = MacRemote;
 			sourceTree = "<group>";
@@ -146,10 +149,11 @@
 				A00100000000000000000001 /* MacRemoteApp.swift in Sources */,
 				A00100000000000000000003 /* CapabilityProbe.swift in Sources */,
 				A00100000000000000000005 /* VideoEncodeProbe.swift in Sources */,
-				A00100000000000000000009 /* ShareController.swift in Sources */,
 				A00100000000000000000010 /* InputController.swift in Sources */,
+				A00100000000000000000013 /* RelayClient.swift in Sources */,
+				A00100000000000000000012 /* Identity.swift in Sources */,
+				A00100000000000000000011 /* RemoteController.swift in Sources */,
 				A00100000000000000000008 /* FrameSource.swift in Sources */,
-				A00100000000000000000006 /* LanSender.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -243,7 +247,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = YES;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "MacRemote Local Signing";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -264,7 +269,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = YES;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "MacRemote Local Signing";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = NO;

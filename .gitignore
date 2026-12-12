@@ -18,3 +18,5 @@ coverage/
 *.p8
 captures/
 recordings/
+.wrangler/
+.dev.vars*
