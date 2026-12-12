@@ -12,7 +12,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 </p>
 
 <p align="center">
-  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote for Mac</b></a>
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.7.0 for Mac</b></a>
   &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
@@ -97,9 +97,11 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 ### Download
 
-| File | For |
-| --- | --- |
-| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+| File | Version | For |
+| --- | --- | --- |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.7.0 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+
+**New in 0.7.0:** the Mac's key moves into its Secure Enclave (no more keychain password prompts), pairing shows a matching code on both screens, a banner and ⌃⌥⌘D show and end a session on the Mac, and the phone app gets a new layout for portrait and landscape, a ••• menu with volume, brightness and music controls, working Delete and Return while typing, and an optional Face ID lock. After updating from 0.6.0, pair your phone once more.
 
 The repository is private, so the download works for people signed in to GitHub with access to it. To give the app to someone without access, send them the DMG directly; see [docs/sharing.md](docs/sharing.md). Each release lists the file's SHA-256 checksum, so you can check a copy with `shasum -a 256 MacRemote.dmg`.
 
