@@ -10,6 +10,17 @@ tools/make-dmg.sh
 
 This builds the Release app (Apple silicon and Intel) and writes `dist/MacRemote-<version>.dmg`. The disk image opens to a window where you drag MacRemote into Applications. The first time you run the script, macOS asks whether it may control Finder, which arranges that window. Allow it.
 
+## Publish a release (optional)
+
+To keep the README's Download link current, attach the DMG to a GitHub release under the fixed name `MacRemote.dmg`:
+
+```sh
+cp dist/MacRemote-<version>.dmg dist/MacRemote.dmg
+gh release create v<version> dist/MacRemote.dmg --title "MacRemote <version>" --notes "…"
+```
+
+The link `releases/latest/download/MacRemote.dmg` always points to the newest release. While the repository is private, only people with access can download it, so send the file directly to everyone else.
+
 ## 2. Send the file
 
 The DMG is about 15 MB. Any of these work:

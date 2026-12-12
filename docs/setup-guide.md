@@ -1,6 +1,6 @@
 # MacRemote setup guide
 
-MacRemote lets you see and use your Mac from your iPhone, at home or anywhere with an internet connection. You can also copy and paste between them and move files. This guide is for anyone installing it from a `MacRemote-<version>.dmg` file. Setup takes about 10 minutes.
+MacRemote lets you see and use your Mac from your iPhone, at home or anywhere with an internet connection. You can also copy and paste between them and move files. This guide is for anyone installing it from the `MacRemote.dmg` file, either the one you were sent or the one on the repository's [Releases page](https://github.com/yugkhandelwal/macremote/releases/latest) if you have access. Setup takes about 10 minutes.
 
 ## What you need
 
@@ -11,7 +11,7 @@ MacRemote lets you see and use your Mac from your iPhone, at home or anywhere wi
 
 ## 1. Install on the Mac
 
-1. Double-click `MacRemote-<version>.dmg`. A window opens with the MacRemote icon and your Applications folder.
+1. Double-click the MacRemote `.dmg` file. A window opens with the MacRemote icon and your Applications folder.
 2. Drag **MacRemote** onto **Applications**.
 3. Eject the MacRemote disk in the Finder sidebar, then delete the `.dmg` if you like.
 4. Open MacRemote from Applications or Launchpad.

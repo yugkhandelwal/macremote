@@ -11,6 +11,14 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
   <img src="docs/images/hero.png" width="860" alt="The MacRemote window on a Mac with an iPhone in landscape showing and controlling the Mac's screen">
 </p>
 
+<p align="center">
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote for Mac</b></a>
+  &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
+  <br>
+  <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
+  &nbsp;·&nbsp; <a href="docs/setup-guide.md">Setup guide</a>
+</p>
+
 ## What you can do
 
 | | |
@@ -87,6 +95,14 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 ## Install
 
+### Download
+
+| File | For |
+| --- | --- |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+
+The repository is private, so the download works for people signed in to GitHub with access to it. To give the app to someone without access, send them the DMG directly; see [docs/sharing.md](docs/sharing.md). Each release lists the file's SHA-256 checksum, so you can check a copy with `shasum -a 256 MacRemote.dmg`.
+
 ### What you need
 
 - A Mac with **macOS 15 Sequoia or later**, Apple silicon or Intel.
@@ -99,7 +115,7 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
   <img src="docs/images/dmg-window.png" width="560" alt="The MacRemote disk image window with an arrow from the app to the Applications folder">
 </p>
 
-1. Open `MacRemote-<version>.dmg` and drag **MacRemote** onto **Applications**.
+1. [Download MacRemote.dmg](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) from the [latest release](https://github.com/yugkhandelwal/macremote/releases/latest). Open it and drag **MacRemote** onto **Applications**.
 2. Open MacRemote. The first time, macOS says it can't check the app, because it isn't distributed through Apple. Go to **System Settings › Privacy & Security** and click **Open Anyway**. You only do this once.
 3. Follow the setup assistant.
 
