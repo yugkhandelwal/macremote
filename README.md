@@ -17,6 +17,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
   &nbsp;·&nbsp; <a href="docs/setup-guide.md">Setup guide</a>
+  &nbsp;·&nbsp; <a href="https://macremote-by-yug.vercel.app">Website</a>
 </p>
 
 ## What you can do
