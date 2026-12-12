@@ -34,8 +34,15 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
   let pending = { dx: 0, dy: 0, sx: 0, sy: 0, to: null };
   let frameQueued = false;
 
+  // Counted for the stats sent to the Mac, so a lost input path can be found.
+  const counts = { sent: 0, skipped: 0 };
   const send = message => {
-    if (enabled && channel?.readyState === 'open') channel.send(JSON.stringify(message));
+    if (enabled && channel?.readyState === 'open') {
+      channel.send(JSON.stringify(message));
+      counts.sent++;
+    } else {
+      counts.skipped++;
+    }
   };
 
   function takeMods() {
@@ -288,6 +295,7 @@ export function createControls({ video, toolbar, keyboardInput, modeButton, onMo
       channel = null;
     },
     get enabled() { return enabled; },
+    inputStats() { return { inputSent: counts.sent, inputSkipped: counts.skipped, inputChannel: channel?.readyState ?? 'none' }; },
     resetZoom() { applyZoom({ scale: 1, x: 0, y: 0 }); }
   };
 }

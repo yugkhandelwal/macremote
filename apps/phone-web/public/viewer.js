@@ -4,6 +4,7 @@ import {
 } from '/identity.js';
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
+import { createFiles } from '/files.js';
 
 const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const video = document.querySelector('#video');
@@ -19,6 +20,7 @@ const copyButton = document.querySelector('#copy');
 const pasteButton = document.querySelector('#paste');
 const zoomReset = document.querySelector('#zoom-reset');
 const toastLine = document.querySelector('#toast');
+const files = createFiles({ toast: message => toast(message) });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let peer = null;
@@ -32,6 +34,7 @@ let connectedAt = 0;
 let stallReset = false;
 /** The Mac's owner clicked Disconnect: don't reconnect by ourselves. */
 let endedByMac = false;
+let endReason = null;
 let viewOnly = false;
 let viewOnlyReason = 'View only · ';
 let inputChannel = null;
@@ -284,6 +287,7 @@ async function session(pairing) {
     viewOnly = false;
     connection = peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     connection.ondatachannel = ({ channel }) => {
+      if (channel.label === 'files') return files.attach(channel);
       controls.attach(channel);
       inputChannel = channel;
       channel.addEventListener('message', onChannelMessage);
@@ -306,11 +310,12 @@ async function session(pairing) {
     current.send({ t: 'answer', sdp, sig: await key.sign(signed.answer(pairing.macId, offer.nonce, phoneNonce, sdp)) });
     show('Starting video…');
     let ended = false;
-    current.next(['ended']).then(() => { ended = true; }, () => {});
+    current.next(['ended']).then(message => { ended = true; endReason = message.reason; }, () => {});
     await watch(connection, current, () => ended);
     if (ended) endedByMac = true;
   } finally {
     controls.detach();
+    files.detach();
     inputChannel = null;
     clipboardRequests = new Map();
     connection?.close();
@@ -378,7 +383,7 @@ async function watch(connection, current, ended) {
       const elapsed = Math.floor((Date.now() - connectedAt) / 1000);
       const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
       statsLine.textContent = `${viewOnly ? viewOnlyReason : ''}${clock} · ${stats.width} × ${stats.height} · ${stats.fps} fps · ${(stats.kbps / 1000).toFixed(1)} Mbps`;
-      if (second % 5 === 0) current.send({ t: 'stats', ...stats });
+      if (second % 5 === 0) current.send({ t: 'stats', ...stats, ...controls.inputStats() });
     }
     last = inbound;
   }
@@ -388,6 +393,7 @@ async function main() {
   button.hidden = true;
   stopped = false;
   endedByMac = false;
+  endReason = null;
   const link = parsePairingLink(location.hash);
   if (link) {
     try {
@@ -419,7 +425,9 @@ async function main() {
       if (!stopped) show('Can\'t reach your Mac. Trying again…', true);
     }
     if (stopped || endedByMac) {
-      show(endedByMac ? 'Your Mac ended the session.' : 'Disconnected.');
+      files.close();
+      show(!endedByMac ? 'Disconnected.'
+        : endReason === 'idle' ? 'Your Mac ended the session after 30 minutes without use.' : 'Your Mac ended the session.');
       button.textContent = 'Connect';
       button.hidden = false;
       return;

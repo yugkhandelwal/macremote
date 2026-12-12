@@ -33,12 +33,26 @@
   <div id="topbar" hidden>
     <button id="zoom-reset" hidden aria-label="Reset zoom">1×</button>
     <span class="spacer"></span>
+    <button id="files" hidden aria-label="Files in the Mac's shared folders">Files</button>
     <button id="copy" hidden aria-label="Copy what's selected on the Mac to this phone">Copy</button>
     <button id="paste" hidden aria-label="Paste this phone's clipboard on the Mac">Paste</button>
     <button id="quality" aria-label="Picture: Sharp. Tap for Fast">Sharp</button>
     <button id="disconnect" aria-label="Disconnect">✕</button>
   </div>
   <p id="toast" role="status" hidden></p>
+  <section id="files-sheet" aria-label="Files on your Mac" hidden>
+    <header>
+      <button id="files-back" aria-label="Back" hidden>‹</button>
+      <h2 id="files-title">Files</h2>
+      <button id="files-upload" hidden>Upload</button>
+      <button id="files-close">Done</button>
+    </header>
+    <p id="files-warning" role="note" hidden>⚠︎ Your whole Mac is shared. Anything you open, download or upload here is real; take care when replacing files.</p>
+    <ul id="transfers" aria-label="Transfers" hidden></ul>
+    <p id="files-note" hidden></p>
+    <ul id="files-list"></ul>
+    <input id="files-pick" type="file" multiple hidden>
+  </section>
   <textarea id="keyboard-input" aria-label="Type on the Mac" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
   <nav id="toolbar" aria-label="Mac controls" hidden>
     <button data-action="keyboard" aria-label="Show keyboard">Type</button>

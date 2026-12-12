@@ -22,6 +22,10 @@ final class RemoteController {
     enum State: Equatable { case off, connecting, ready, inSession(String) }
 
     let phones = PairedPhones()
+    let folders = SharedFolders(file: Storage.folder.appending(path: "shared-folders.json"))
+    let log = ActivityLog(file: Storage.folder.appending(path: "activity.log"))
+    /// A session ends after this long without any input or file activity from the phone.
+    private let idleLimit: TimeInterval = ProcessInfo.processInfo.environment["MACREMOTE_IDLE_SECONDS"].flatMap(Double.init) ?? 30 * 60
     private let identity: MacIdentity
     private let server: URL
     private let testMode: Bool
@@ -132,7 +136,9 @@ final class RemoteController {
         case "answer":
             session?.receiveAnswer(message, from: cid)
         case "stats":
-            if session?.cid == cid {
+            if let session, session.cid == cid {
+                session.phoneInput = ["inputSent", "inputSkipped", "inputChannel"].compactMap { key in message[key].map { "\(key)=\($0)" } }
+                    .joined(separator: " ")
                 let keys = ["fps", "width", "height", "decoded", "dropped", "lost", "kbps", "rttMs", "bufferMs", "decodeMs", "processMs", "route"]
                 print("phone " + keys.compactMap { key in message[key].map { "\(key)=\($0)" } }.joined(separator: " "))
             }
@@ -179,6 +185,7 @@ final class RemoteController {
         let name = String((message["name"] as? String ?? "Phone").prefix(40))
         let control = testMode ? true : await approvePairing(name)
         guard let control else {
+            log.record("Pairing refused: \(name)")
             onStatus("Pairing refused")
             await reply(cid, ["t": "pair-denied", "reason": "refused"])
             return
@@ -188,6 +195,7 @@ final class RemoteController {
             await reply(cid, [
                 "t": "pair-ok", "macPub": identity.publicKey, "sig": try identity.sign(Signed.paired(identity.macId, phoneKey))
             ])
+            log.record("Paired \(name) (\(DeviceKey.id(for: raw).prefix(8))) with \(control ? "control" : "view only")")
             onStatus("Paired \(name)")
             onState(state)
         } catch {
@@ -198,6 +206,7 @@ final class RemoteController {
 
     func removePhone(id: String) {
         if session?.phone.id == id { endSession(reason: "Phone removed") }
+        if let phone = phones.phones.first(where: { $0.id == id }) { log.record("Removed \(phone.name) (\(id.prefix(8))); it can no longer connect") }
         try? phones.remove(id: id)
         onState(state)
     }
@@ -206,6 +215,8 @@ final class RemoteController {
 
     private func handleHello(_ message: [String: Any], from cid: String) async {
         guard let key = message["pub"] as? String, let phone = phones.phone(withKey: key) else {
+            let id = (message["pub"] as? String).flatMap { Data(base64url: $0) }.map { String(DeviceKey.id(for: $0).prefix(8)) } ?? "no key"
+            log.record("Refused a phone that isn't paired (\(id))")
             await reply(cid, ["t": "denied", "reason": "not-paired"])
             return
         }
@@ -213,6 +224,7 @@ final class RemoteController {
         if let session {
             // The same phone reconnecting replaces its old session; another phone waits.
             guard session.phone.id == phone.id else {
+                log.record("Refused \(phone.name): another phone is connected")
                 await reply(cid, ["t": "busy"])
                 return
             }
@@ -226,6 +238,10 @@ final class RemoteController {
             do {
                 try await run(session, phoneNonce: phoneNonce)
                 if self.session === session { endSession(reason: "\(phone.name) disconnected") }
+            } catch is IdleTimeout {
+                let minutes = Int((idleLimit / 60).rounded())
+                let span = minutes < 1 ? "\(Int(idleLimit)) seconds" : "\(minutes) minutes"
+                if self.session === session { endSession(reason: "Ended \(phone.name)'s session after \(span) without use", phoneReason: "idle") }
             } catch is CancellationError {
             } catch {
                 if self.session === session { endSession(reason: "Connection to \(phone.name) failed: \(error.localizedDescription)") }
@@ -233,13 +249,18 @@ final class RemoteController {
         }
     }
 
-    func endSession(reason: String?) {
+    func endSession(reason: String?, phoneReason: String? = nil) {
         guard let session else { return }
         self.session = nil
         session.task?.cancel()
         session.cleanUp()
         let cid = session.cid
-        Task { await reply(cid, ["t": "ended"]) }
+        let minutes = Int(Date().timeIntervalSince(session.started) / 60)
+        log.record("Session ended: \(session.phone.name), \(minutes) min. \(reason ?? "Replaced by a new connection from the same phone")")
+        log.record("Input check: phone \(session.phoneInput.isEmpty ? "sent no stats" : session.phoneInput); Mac received \(session.link.received), applied \(session.link.applied)")
+        var ended: [String: Any] = ["t": "ended"]
+        if let phoneReason { ended["reason"] = phoneReason }
+        Task { await reply(cid, ended) }
         if state != .off { state = relay == nil ? .connecting : .ready }
         if let reason { onStatus(reason) }
     }
@@ -264,6 +285,7 @@ final class RemoteController {
         }
         source.onStop = { [weak self] _ in Task { @MainActor in self?.endSession(reason: "Screen capture stopped") } }
         session.source = source
+        session.link.onActivity = { [clock = session.clock] in clock.touch() }
         session.link.onQuality = { sharp in Task { await source.setSharp(sharp) } }
         session.activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Remote session"
@@ -286,6 +308,23 @@ final class RemoteController {
         }
         channel.delegate = session.link
         session.channel = channel
+        // Files only for phones allowed to control the Mac, and only inside folders the owner shared.
+        if session.phone.control {
+            let files = FileLink(folders: folders)
+            files.onActivity = { [clock = session.clock] in clock.touch() }
+            // Each transfer also shows in the window, so the owner sees file activity as it happens.
+            files.onEvent = { [log, weak self] event in
+                log.record(event)
+                Task { @MainActor in self?.onStatus(event) }
+            }
+            let fileConfiguration = RTCDataChannelConfiguration()
+            fileConfiguration.isOrdered = true
+            if let fileChannel = peer.dataChannel(forLabel: "files", configuration: fileConfiguration) {
+                fileChannel.delegate = files
+                session.files = files
+                session.fileChannel = fileChannel
+            }
+        }
         let parameters = sender.parameters
         parameters.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
         for encoding in parameters.encodings {
@@ -312,10 +351,13 @@ final class RemoteController {
         }
 
         var control = session.phone.control
-        if control && !testMode && !AXIsProcessTrusted() {
-            _ = CapabilityProbe.checkAccessibility()
+        if control && !testMode && !CapabilityProbe.controlWorks() {
+            let listed = AXIsProcessTrusted()
+            if !listed { _ = CapabilityProbe.checkAccessibility() }
             control = false
-            onStatus("View only until you allow MacRemote in System Settings › Privacy & Security › Accessibility")
+            let why = listed ? CapabilityProbe.staleAccessMessage : "View only until you allow MacRemote in System Settings › Privacy & Security › Accessibility"
+            onStatus(why)
+            log.record("Control unavailable: \(listed ? "Accessibility entry is stale" : "Accessibility not allowed")")
         }
         // Allowed control but missing the permission: control starts as soon as it is granted.
         var waitingForAccess = session.phone.control && !control
@@ -328,7 +370,7 @@ final class RemoteController {
         while true {
             try await Task.sleep(for: .milliseconds(500))
             ticks += 1
-            if waitingForAccess, ticks % 4 == 0, AXIsProcessTrusted() {
+            if waitingForAccess, ticks % 8 == 0, AXIsProcessTrusted(), CapabilityProbe.controlWorks() {
                 waitingForAccess = false
                 control = true
                 session.link.setMode(control: InputController(dryRun: testMode))
@@ -340,6 +382,8 @@ final class RemoteController {
                 if !announced {
                     announced = true
                     onStatus("\(session.phone.name) is \(control ? "controlling" : "viewing") this Mac")
+                    let route = await self.route(peer)
+                    log.record("Session started: \(session.phone.name) (\(session.phone.id.prefix(8))), \(control ? "control" : "view only"), \(route)")
                 }
             case .failed, .closed:
                 return
@@ -348,7 +392,24 @@ final class RemoteController {
             }
             if lostFor > (announced ? 8 : 20) { return }
             if ticks % 10 == 0, peer.connectionState == .connected { await logStats(peer) }
+            if session.clock.idleFor > idleLimit, !(session.files?.isBusy ?? false) { throw IdleTimeout() }
         }
+    }
+
+    private struct IdleTimeout: Error {}
+
+    /// How the connection reached the phone, in words, for the activity log.
+    private func route(_ peer: RTCPeerConnection) async -> String {
+        let report = await peer.statistics()
+        guard let pair = report.statistics.values.first(where: { $0.type == "candidate-pair" && $0.values["nominated"] as? Bool == true }) else {
+            return "route unknown"
+        }
+        func type(_ key: String) -> String {
+            (pair.values[key] as? String).flatMap { report.statistics[$0]?.values["candidateType"] as? String } ?? "?"
+        }
+        let types = [type("localCandidateId"), type("remoteCandidateId")]
+        if types.contains("relay") { return "through a relay" }
+        return types.allSatisfy { $0 == "host" } ? "directly on the local network" : "directly over the internet"
     }
 
     private func logStats(_ peer: RTCPeerConnection) async {
@@ -381,6 +442,12 @@ private final class Session {
     let phone: PairedPhone
     let cid: String
     let link = InputLink()
+    let clock = ActivityClock()
+    let started = Date()
+    var files: FileLink?
+    var fileChannel: RTCDataChannel?
+    /// The phone's own input counts from its latest stats, for diagnosing lost input.
+    var phoneInput = ""
     var task: Task<Void, Never>?
     var source: FrameSource?
     var peer: RTCPeerConnection?
@@ -423,6 +490,7 @@ private final class Session {
         waiter?.resume(throwing: CancellationError())
         waiter = nil
         link.input?.stop()
+        fileChannel?.close()
         channel?.close()
         peer?.close()
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
@@ -433,6 +501,14 @@ private final class Session {
     }
 }
 
+/// When the phone last did something: input, a quality change or file activity.
+final class ActivityClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = Date()
+    func touch() { lock.withLock { last = Date() } }
+    var idleFor: TimeInterval { lock.withLock { Date().timeIntervalSince(last) } }
+}
+
 /// Receives the phone's input messages for one connection.
 final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     private let lock = NSLock()
@@ -440,6 +516,8 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     private var mode: Data?
     /// Test mode only: called for every input message, before it is handled.
     var onInput: (() -> Void)?
+    /// Called for every message from the phone, to keep the session from timing out.
+    var onActivity: (() -> Void)?
     /// The phone chose Sharp (true) or Fast. Allowed in view-only sessions too.
     var onQuality: ((Bool) -> Void)?
     /// Test mode keeps clipboard text here instead of touching the Mac's real clipboard.
@@ -447,6 +525,12 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     private static let maxClipboardCharacters = 32_000
 
     var input: InputController? { lock.withLock { current } }
+    private var receivedCount = 0
+    private var appliedBefore = 0
+    /// Messages received on the input channel this session.
+    var received: Int { lock.withLock { receivedCount } }
+    /// Events applied by this session's input controllers, including replaced ones.
+    var applied: Int { lock.withLock { appliedBefore } + (input?.applied ?? 0) }
 
     /// Sets what the phone may do, and tells it now if the channel is already open.
     /// `waitingForAccess` lets the phone explain that control waits for the Mac's Accessibility permission.
@@ -454,6 +538,7 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         let message = #"{"t":"mode","control":\#(control != nil)\#(waitingForAccess ? #","why":"accessibility""# : "")}"#
         let channel = lock.withLock {
             current?.stop()
+            appliedBefore += current?.applied ?? 0
             current = control
             mode = Data(message.utf8)
             return open
@@ -545,6 +630,8 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
 
     func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         guard !buffer.isBinary else { return }
+        lock.withLock { receivedCount += 1 }
+        onActivity?()
         if buffer.data.count < 256_000, buffer.data.starts(with: Data(#"{"t":"clip"#.utf8)) {
             handleClipboard(buffer.data, channel: channel)
             return

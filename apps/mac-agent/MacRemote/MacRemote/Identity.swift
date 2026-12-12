@@ -76,12 +76,21 @@ enum Storage {
 struct MacIdentity {
     let key: P256.Signing.PrivateKey
 
+    /// Loads the key from the login keychain. A key from before Phase 5, kept in a file, moves into the
+    /// keychain and the file is deleted. If the keychain refuses, the key stays in the private file.
     static func loadOrCreate() throws -> MacIdentity {
-        if let raw = Storage.read("identity.key"), let key = try? P256.Signing.PrivateKey(rawRepresentation: raw) {
+        if let raw = Keychain.read(account: "identity"), let key = try? P256.Signing.PrivateKey(rawRepresentation: raw) {
             return MacIdentity(key: key)
         }
-        let key = P256.Signing.PrivateKey()
-        try Storage.write(key.rawRepresentation, to: "identity.key")
+        let key = Storage.read("identity.key").flatMap { try? P256.Signing.PrivateKey(rawRepresentation: $0) } ?? P256.Signing.PrivateKey()
+        do {
+            try Keychain.save(key.rawRepresentation, account: "identity")
+            guard Keychain.read(account: "identity") == key.rawRepresentation else { throw Keychain.Failure(status: errSecItemNotFound) }
+            try? FileManager.default.removeItem(at: Storage.folder.appending(path: "identity.key"))
+        } catch {
+            print("Keychain unavailable, keeping the key in a private file: \(error)")
+            if Storage.read("identity.key") == nil { try Storage.write(key.rawRepresentation, to: "identity.key") }
+        }
         return MacIdentity(key: key)
     }
 
@@ -90,6 +99,38 @@ struct MacIdentity {
 
     func sign(_ text: String) throws -> String {
         try key.signature(for: Data(text.utf8)).rawRepresentation.base64url
+    }
+}
+
+/// The login keychain, for this Mac's private key. Test mode uses its own entry.
+enum Keychain {
+    struct Failure: LocalizedError {
+        let status: OSStatus
+        var errorDescription: String? { SecCopyErrorMessageString(status, nil) as String? ?? "Keychain error \(status)" }
+    }
+
+    private static let service = ProcessInfo.processInfo.environment["MACREMOTE_SHARE_TEST"] == "1"
+        ? "com.yugkhandelwal.MacRemote.test" : "com.yugkhandelwal.MacRemote"
+
+    static func read(account: String) -> Data? {
+        var result: CFTypeRef?
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
+            kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne
+        ]
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
+    }
+
+    static func save(_ data: Data, account: String) throws {
+        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData] = data
+        item[kSecAttrLabel] = "MacRemote identity key"
+        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else { throw Failure(status: status) }
     }
 }
 

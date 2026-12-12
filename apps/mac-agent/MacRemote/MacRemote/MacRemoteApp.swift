@@ -12,6 +12,10 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
     private let disconnectButton = NSButton(title: "Disconnect", target: nil, action: nil)
     private let phonesMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
+    private let foldersMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let addFolderButton = NSButton(title: "Share…", target: nil, action: nil)
+    private let removeFolderButton = NSButton(title: "Stop", target: nil, action: nil)
+    private let wholeMacWarning = NSTextField(labelWithString: "⚠︎ The whole Mac is shared: phones with control can open and add files anywhere you can.")
     private let qrView = NSImageView()
     private let qrCaption = NSTextField(wrappingLabelWithString: "")
 
@@ -39,25 +43,27 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 760, height: 360))
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 760, height: 404))
         let title = NSTextField(labelWithString: "MacRemote")
         title.font = .boldSystemFont(ofSize: 28)
-        title.frame = NSRect(x: 24, y: 300, width: 420, height: 36)
+        title.frame = NSRect(x: 24, y: 344, width: 420, height: 36)
         content.addSubview(title)
 
-        let subtitle = NSTextField(labelWithString: "Phase 4 · Use your Mac from anywhere · \(Self.buildTime)")
-        subtitle.frame = NSRect(x: 24, y: 276, width: 420, height: 22)
+        let subtitle = NSTextField(labelWithString: "Phase 5 · Use your Mac from anywhere · \(Self.buildTime)")
+        subtitle.frame = NSRect(x: 24, y: 320, width: 440, height: 22)
         content.addSubview(subtitle)
 
         status.font = .systemFont(ofSize: 13)
-        status.frame = NSRect(x: 24, y: 232, width: 440, height: 40)
+        status.frame = NSRect(x: 24, y: 270, width: 440, height: 48)
         content.addSubview(status)
 
         for (button, frame, action) in [
-            (accessButton, NSRect(x: 24, y: 186, width: 214, height: 36), #selector(toggleAccess)),
-            (pairButton, NSRect(x: 250, y: 186, width: 214, height: 36), #selector(pairPhone)),
-            (disconnectButton, NSRect(x: 24, y: 146, width: 214, height: 32), #selector(disconnect)),
-            (removeButton, NSRect(x: 384, y: 106, width: 80, height: 32), #selector(removePhone))
+            (accessButton, NSRect(x: 24, y: 230, width: 214, height: 36), #selector(toggleAccess)),
+            (pairButton, NSRect(x: 250, y: 230, width: 214, height: 36), #selector(pairPhone)),
+            (disconnectButton, NSRect(x: 24, y: 190, width: 214, height: 32), #selector(disconnect)),
+            (removeButton, NSRect(x: 384, y: 150, width: 80, height: 32), #selector(removePhone)),
+            (addFolderButton, NSRect(x: 306, y: 104, width: 76, height: 32), #selector(addFolder)),
+            (removeFolderButton, NSRect(x: 384, y: 104, width: 80, height: 32), #selector(removeFolder))
         ] {
             button.target = self
             button.action = action
@@ -67,14 +73,26 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         accessButton.bezelColor = .controlAccentColor
 
         let phonesLabel = NSTextField(labelWithString: "Paired phones")
-        phonesLabel.frame = NSRect(x: 24, y: 112, width: 110, height: 20)
+        phonesLabel.frame = NSRect(x: 24, y: 156, width: 110, height: 20)
         content.addSubview(phonesLabel)
-        phonesMenu.frame = NSRect(x: 132, y: 108, width: 248, height: 28)
+        phonesMenu.frame = NSRect(x: 132, y: 152, width: 248, height: 28)
         content.addSubview(phonesMenu)
+
+        let foldersLabel = NSTextField(labelWithString: "Shared folders")
+        foldersLabel.frame = NSRect(x: 24, y: 110, width: 110, height: 20)
+        content.addSubview(foldersLabel)
+        foldersMenu.frame = NSRect(x: 132, y: 106, width: 170, height: 28)
+        content.addSubview(foldersMenu)
+        addFolderButton.toolTip = "Let phones with control see and add files in a folder"
+        removeFolderButton.toolTip = "Stop sharing the selected folder"
+        wholeMacWarning.font = .boldSystemFont(ofSize: 11)
+        wholeMacWarning.textColor = .systemRed
+        wholeMacWarning.frame = NSRect(x: 24, y: 84, width: 460, height: 16)
+        content.addSubview(wholeMacWarning)
 
         let checks: [(String, Selector)] = [
             ("Check Screen Capture", #selector(checkCapture)), ("Check Accessibility", #selector(checkAccessibility)),
-            ("Check H.264 Encoder", #selector(checkEncoder))
+            ("Check H.264 Encoder", #selector(checkEncoder)), ("Activity Log", #selector(openLog))
         ]
         for (index, (name, action)) in checks.enumerated() {
             let button = NSButton(title: name, target: self, action: action)
@@ -83,17 +101,17 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
             content.addSubview(button)
         }
 
-        let note = NSTextField(wrappingLabelWithString: "Only phones you pair can connect. Control needs your Accessibility permission. Closing this window turns remote access off.")
+        let note = NSTextField(wrappingLabelWithString: "Only phones you pair can connect. Phones with control can also use files in shared folders. Sessions end after 30 minutes without use. Closing this window turns remote access off.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
-        note.frame = NSRect(x: 24, y: 12, width: 440, height: 32)
+        note.frame = NSRect(x: 24, y: 12, width: 712, height: 32)
         content.addSubview(note)
 
-        qrView.frame = NSRect(x: 510, y: 110, width: 210, height: 210)
+        qrView.frame = NSRect(x: 510, y: 154, width: 210, height: 210)
         content.addSubview(qrView)
         qrCaption.font = .systemFont(ofSize: 12)
         qrCaption.alignment = .center
-        qrCaption.frame = NSRect(x: 490, y: 60, width: 250, height: 44)
+        qrCaption.frame = NSRect(x: 490, y: 104, width: 250, height: 44)
         content.addSubview(qrCaption)
 
         window = NSWindow(contentRect: content.bounds, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -147,7 +165,9 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
 
     private func refresh() {
         guard let remote else {
-            for control in [accessButton, pairButton, disconnectButton, removeButton, phonesMenu] as [NSControl] { control.isEnabled = false }
+            for control in [accessButton, pairButton, disconnectButton, removeButton, phonesMenu, foldersMenu, addFolderButton, removeFolderButton] as [NSControl] {
+                control.isEnabled = false
+            }
             return
         }
         accessButton.title = remote.isOn ? "Turn Off Remote Access" : "Turn On Remote Access"
@@ -161,6 +181,83 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
         if remote.phones.phones.isEmpty { phonesMenu.addItem(withTitle: "None yet") }
         phonesMenu.isEnabled = !remote.phones.phones.isEmpty
         removeButton.isEnabled = !remote.phones.phones.isEmpty
+        foldersMenu.removeAllItems()
+        for folder in remote.folders.all {
+            foldersMenu.addItem(withTitle: folder.isWholeMac ? "⚠︎ Whole Mac" : folder.name)
+            foldersMenu.lastItem?.representedObject = folder.id
+            foldersMenu.lastItem?.toolTip = folder.path
+        }
+        if remote.folders.all.isEmpty { foldersMenu.addItem(withTitle: "None") }
+        foldersMenu.isEnabled = !remote.folders.all.isEmpty
+        removeFolderButton.isEnabled = !remote.folders.all.isEmpty
+        wholeMacWarning.isHidden = !remote.folders.sharesWholeMac
+        if remote.folders.sharesWholeMac, let index = remote.folders.all.firstIndex(where: \.isWholeMac) { foldersMenu.selectItem(at: index) }
+    }
+
+    @objc private func addFolder() {
+        guard let remote else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Share"
+        panel.message = "Phones allowed to control this Mac will be able to see, download and add files in this folder."
+        let wholeMac = NSButton(checkboxWithTitle: "Share the whole Mac instead (every file you can open)", target: nil, action: nil)
+        panel.accessoryView = wholeMac
+        panel.isAccessoryViewDisclosed = true
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK else { return }
+            if wholeMac.state == .on {
+                DispatchQueue.main.async { self?.confirmWholeMac() }
+                return
+            }
+            guard let url = panel.url else { return }
+            do {
+                let folder = try remote.folders.add(url)
+                remote.log.record("Shared the folder \(folder.path)")
+                self?.status.stringValue = "Sharing “\(folder.name)” with phones that have control"
+            } catch {
+                self?.status.stringValue = error.localizedDescription
+            }
+            self?.refresh()
+        }
+    }
+
+    private func confirmWholeMac() {
+        guard let remote, let window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Share the whole Mac with your phones?"
+        alert.informativeText = "Phones allowed to control this Mac will be able to browse, download and add files anywhere you can, including your documents, photos and other users' shared files. Hidden files stay hidden. macOS may ask before MacRemote opens some folders. The phone and this window show a warning while it's shared; click Stop to end it."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Share Whole Mac")
+        alert.buttons[1].hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn else { return }
+            do {
+                try remote.folders.addWholeMac()
+                remote.log.record("Shared the whole Mac")
+                self?.status.stringValue = "The whole Mac is shared with phones that have control. Click Stop to end it."
+            } catch {
+                self?.status.stringValue = error.localizedDescription
+            }
+            self?.refresh()
+        }
+    }
+
+    @objc private func removeFolder() {
+        guard let remote, let id = foldersMenu.selectedItem?.representedObject as? String,
+              let folder = remote.folders.all.first(where: { $0.id == id }) else { return }
+        try? remote.folders.remove(id: id)
+        remote.log.record(folder.isWholeMac ? "Stopped sharing the whole Mac" : "Stopped sharing the folder \(folder.path)")
+        status.stringValue = folder.isWholeMac ? "The whole Mac is no longer shared" : "Stopped sharing “\(folder.name)”"
+        refresh()
+    }
+
+    @objc private func openLog() {
+        guard let remote else { return }
+        if !FileManager.default.fileExists(atPath: remote.log.file.path) { remote.log.record("Activity log opened") }
+        NSWorkspace.shared.open(remote.log.file)
     }
 
     @objc private func toggleAccess() {
@@ -192,9 +289,11 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate {
     }
 
     @objc private func checkAccessibility() {
-        status.stringValue = CapabilityProbe.checkAccessibility()
-            ? "Accessibility permission granted"
-            : "Accessibility permission needed in System Settings"
+        if !CapabilityProbe.checkAccessibility() {
+            status.stringValue = "Accessibility permission needed in System Settings"
+        } else {
+            status.stringValue = CapabilityProbe.controlWorks() ? "Accessibility works: the phone can control this Mac" : CapabilityProbe.staleAccessMessage
+        }
     }
 
     @objc private func checkEncoder() {

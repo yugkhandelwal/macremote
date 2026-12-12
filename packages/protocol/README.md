@@ -28,6 +28,21 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 | Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
 | Phone → Mac | `clip-set {s, paste}` | Paste tap: set the Mac clipboard to `s` (at most 32,000 characters); with `paste`, also press ⌘V. Control-mode phones only. |
 
+## Files channel (Phase 5)
+
+The Mac opens a second data channel, `files`, only for phones allowed to control it. Requests carry an `id` that the reply repeats. `folder` is an id from `folders`, and `path` is a list of names, one per level, never a path string.
+
+| From | Message | Meaning |
+| --- | --- | --- |
+| Phone → Mac | `folders {id}` | List shared folders. Reply `folders {id, folders: [{id, name, whole}]}`; `whole` is true for the whole Mac, which the phone shows with a warning. |
+| Phone → Mac | `list {id, folder, path}` | List a folder. Reply `list {id, entries: [{n, d, s, m}]}`: name, is a folder, size in bytes, modified time in seconds. |
+| Phone → Mac | `get {id, folder, path}` | Download. Reply `file {id, name, size}`, then binary chunks, then `done {id, size, sha256}`. |
+| Phone → Mac | `put {id, folder, path, name, size, replace}` | Upload into the folder at `path`. Reply `ready {id}`, or `exists {id}` if the name is taken and `replace` is false. The phone then sends binary chunks and `end {id, sha256?}`; the Mac replies `saved {id, name}`. |
+| Phone → Mac | `cancel {id}` | Stop a transfer. The Mac deletes an unfinished upload. |
+| Mac → phone | `error {id, error}` | The request was refused or failed; `error` is a sentence to show. |
+
+Binary chunks start with the transfer id as 4 bytes, big-endian, followed by at most 64 KB of the file. Uploads are limited to 4 GB, and at most 4 transfers run at once.
+
 ## Phase 3 relay messages
 
 Sent as JSON text over WebSockets to the relay: the Mac at `/ws/mac/<macId>`, phones at `/ws/phone/<macId>`. The relay wraps phone messages as `{"t":"from","cid":…,"m":…}` for the Mac and delivers the Mac's `{"t":"to","cid":…,"m":…}` to that phone. Messages are limited to 64 KB and a per-minute rate.
@@ -41,6 +56,6 @@ Sent as JSON text over WebSockets to the relay: the Mac at `/ws/mac/<macId>`, ph
 | Phone → Mac | `hello {pub, nonce}` | Ask for a session |
 | Mac → phone | `offer {sdp, nonce, sig}`, `denied`, `busy` | `sig` covers `macremote-offer\n<macId>\n<phoneNonce>\n<macNonce>\n<sdp>` |
 | Phone → Mac | `answer {sdp, sig}` | `sig` covers `macremote-answer\n<macId>\n<macNonce>\n<phoneNonce>\n<sdp>` |
-| Either | `bye`, `ended`, `stats` | Hang up, or report playback numbers |
+| Either | `bye`, `ended {reason?}`, `stats` | Hang up (`reason: "idle"` when the Mac ends a session after 30 minutes without use), or report playback numbers |
 
 Keys are P-256 (raw uncompressed, base64url); signatures are ECDSA SHA-256 in 64-byte r‖s form. A device ID is the first 22 base64url characters of the SHA-256 of its public key.

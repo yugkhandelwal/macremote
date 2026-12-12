@@ -26,10 +26,15 @@ final class InputController: @unchecked Sendable {
         queue.async { [self] in
             guard enabled, withinRateLimit() else { return }
             apply(type, message)
+            appliedCount += 1
         }
     }
 
     /// Releases held buttons and ignores later messages. Called whenever the session ends.
+    private var appliedCount = 0
+    /// Messages applied so far, for diagnosing lost input.
+    var applied: Int { queue.sync { appliedCount } }
+
     func stop() {
         queue.sync {
             enabled = false

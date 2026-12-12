@@ -13,6 +13,9 @@
 		A00100000000000000000007 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A00900000000000000000002 /* WebRTC */; };
 		A00100000000000000000008 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000008 /* FrameSource.swift */; };
 		A00100000000000000000010 /* InputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000010 /* InputController.swift */; };
+		A00100000000000000000040 /* SharedFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000040 /* SharedFolders.swift */; };
+		A00100000000000000000041 /* FileLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000041 /* FileLink.swift */; };
+		A00100000000000000000042 /* ActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000042 /* ActivityLog.swift */; };
 		A00100000000000000000011 /* RemoteController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000011 /* RemoteController.swift */; };
 		A00100000000000000000012 /* Identity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000012 /* Identity.swift */; };
 		A00100000000000000000013 /* RelayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000013 /* RelayClient.swift */; };
@@ -25,6 +28,9 @@
 		A00200000000000000000005 /* VideoEncodeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEncodeProbe.swift; sourceTree = "<group>"; };
 		A00200000000000000000008 /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
 		A00200000000000000000010 /* InputController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputController.swift; sourceTree = "<group>"; };
+		A00200000000000000000040 /* SharedFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolders.swift; sourceTree = "<group>"; };
+		A00200000000000000000041 /* FileLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLink.swift; sourceTree = "<group>"; };
+		A00200000000000000000042 /* ActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLog.swift; sourceTree = "<group>"; };
 		A00200000000000000000011 /* RemoteController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteController.swift; sourceTree = "<group>"; };
 		A00200000000000000000012 /* Identity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Identity.swift; sourceTree = "<group>"; };
 		A00200000000000000000013 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
@@ -59,6 +65,9 @@
 				A00200000000000000000010 /* InputController.swift */,
 				A00200000000000000000013 /* RelayClient.swift */,
 				A00200000000000000000012 /* Identity.swift */,
+				A00200000000000000000040 /* SharedFolders.swift */,
+				A00200000000000000000041 /* FileLink.swift */,
+				A00200000000000000000042 /* ActivityLog.swift */,
 				A00200000000000000000011 /* RemoteController.swift */,
 				A00200000000000000000008 /* FrameSource.swift */,
 			);
@@ -152,6 +161,9 @@
 				A00100000000000000000010 /* InputController.swift in Sources */,
 				A00100000000000000000013 /* RelayClient.swift in Sources */,
 				A00100000000000000000012 /* Identity.swift in Sources */,
+				A00100000000000000000040 /* SharedFolders.swift in Sources */,
+				A00100000000000000000041 /* FileLink.swift in Sources */,
+				A00100000000000000000042 /* ActivityLog.swift in Sources */,
 				A00100000000000000000011 /* RemoteController.swift in Sources */,
 				A00100000000000000000008 /* FrameSource.swift in Sources */,
 			);

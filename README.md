@@ -1,6 +1,6 @@
 # MacRemote
 
-Personal Mac remote-control app. Phase 4 is done: a paired iPhone views and controls the Mac from any network, as a Home Screen app with clipboard, zoom and quick reconnects. See `docs/phase-4-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
+Personal Mac remote-control app. Phase 5 is in progress: besides viewing and controlling the Mac from any network, a paired iPhone with control can browse, download and upload files in folders the owner shares. See `docs/phase-5-status.md`. This is one Git repository containing the macOS Xcode app, a phone web viewer scaffold, a local signaling scaffold, and protocol documentation. Remote control is **not available yet**.
 
 ## Layout
 
@@ -46,6 +46,7 @@ Tests:
 ```sh
 npm test --prefix services/signaling
 npm test --prefix apps/phone-web
+tools/test-mac.sh   # the Mac app's shared-folder safety checks
 git diff --check
 ```
 
