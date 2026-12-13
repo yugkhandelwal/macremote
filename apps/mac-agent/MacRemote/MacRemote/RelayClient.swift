@@ -5,6 +5,8 @@ final class RelayClient: @unchecked Sendable {
     struct Closed: LocalizedError { var errorDescription: String? { "The relay connection closed" } }
 
     private let task: URLSessionWebSocketTask
+    private let lock = NSLock()
+    private var heard = Date()
 
     init(url: URL) {
         task = URLSession.shared.webSocketTask(with: url)
@@ -12,8 +14,14 @@ final class RelayClient: @unchecked Sendable {
         task.resume()
     }
 
+    /// When the relay last sent anything, a pong included. A connection that has gone quiet is dead:
+    /// after a network change the socket stays open on this side while the relay can no longer reach it.
+    var lastHeard: Date { lock.withLock { heard } }
+
     func receive() async throws -> [String: Any] {
-        switch try await task.receive() {
+        let message = try await task.receive()
+        lock.withLock { heard = Date() }
+        switch message {
         case let .string(text):
             guard let object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { throw Closed() }
             return object
