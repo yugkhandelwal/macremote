@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MacRemote: your Mac, from your iPhone, anywhere</title>
+  <meta name="description" content="See and use your Mac from your iPhone, at home or anywhere with a connection. A native Mac app, a Home Screen web app and a free relay you run yourself. No subscriptions, no router changes.">
+  <meta name="theme-color" content="#1452c4">
+  <meta property="og:title" content="MacRemote: your Mac, from anywhere">
+  <meta property="og:description" content="See and use your Mac from your iPhone. Direct, encrypted, and free. Your own relay, no subscription.">
+  <meta property="og:image" content="assets/img/hero.webp">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/img/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/overpass-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5v11m0 0-4.5-4.5M12 14.5l4.5-4.5M4.5 19.5h15"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12h14m0 0-5.5-5.5M18.5 12l-5.5 5.5"/></symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20.5h6M12 16.5v4"/></g></symbol>
+      <symbol id="i-pointer" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M6 3.5 18.5 13l-5.6.9 3.3 6.1-2.6 1.3-3.2-6.1L6 19.2Z"/></symbol>
+      <symbol id="i-keys" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="1.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></g></symbol>
+      <symbol id="i-window" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M3 9h18"/></g></symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="4.5" width="14" height="16.5" rx="1.5"/><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h5"/></g></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z"/></symbol>
+      <symbol id="i-signal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20.5v-7"/><circle cx="12" cy="11" r="1.6"/><path d="M8.2 7.3a5.4 5.4 0 0 0 0 7.4M15.8 7.3a5.4 5.4 0 0 1 0 7.4M5.3 4.6a9.4 9.4 0 0 0 0 12.8M18.7 4.6a9.4 9.4 0 0 1 0 12.8"/></g></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4v16M12 4v16M19 4v16"/><path d="M3 15h4M10 8h4M17 13h4"/></g></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5M4 13a8 8 0 0 0 14.3 4.6L20 15.5"/><path d="M4 4v4.5h4.5M20 20v-4.5h-4.5"/></g></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="1.5"/><path d="M15.5 8.5V5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h3.5"/></g></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- MARK: Line map navigation -->
+  <header class="nav" id="top">
+    <div class="nav__cap">
+      <a class="mark" href="#top" aria-label="MacRemote, back to top">
+        <img src="assets/img/icon-192.png" alt="" width="32" height="32">
+        <span>MacRemote</span>
+      </a>
+      <nav class="line" aria-label="Sections">
+        <span class="line__track" aria-hidden="true"><span class="line__fill"></span></span>
+        <ol>
+          <li><a href="#demo" data-stop="demo"><span class="line__dot" aria-hidden="true"></span><span class="line__name">Phone</span></a></li>
+          <li><a href="#route" data-stop="route"><span class="line__dot" aria-hidden="true"></span><span class="line__name">How it works</span></a></li>
+          <li><a href="#timetable" data-stop="timetable"><span class="line__dot" aria-hidden="true"></span><span class="line__name">Features</span></a></li>
+          <li><a href="#control" data-stop="control"><span class="line__dot" aria-hidden="true"></span><span class="line__name">Control</span></a></li>
+          <li><a href="#setup" data-stop="setup"><span class="line__dot" aria-hidden="true"></span><span class="line__name">Setup</span></a></li>
+          <li><a href="#developers" data-stop="developers"><span class="line__dot" aria-hidden="true"></span><span class="line__name">Self-host</span></a></li>
+          <li><a href="#download" data-stop="download"><span class="line__dot" aria-hidden="true"></span><span class="line__name">Board</span></a></li>
+        </ol>
+      </nav>
+      <div class="nav__now" aria-hidden="true"><span class="nav__lbl">Now</span><span class="nav__flaps" data-now></span></div>
+      <div class="nav__act">
+        <a class="nav__gh" href="https://github.com/yugkhandelwal/macremote" rel="noopener" aria-label="MacRemote on GitHub">
+          <svg aria-hidden="true"><use href="#i-github"/></svg>
+        </a>
+        <a class="btn btn--signal btn--sm" href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg" data-download>
+          <svg aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
+        </a>
+        <button class="nav__menu" type="button" aria-expanded="false" aria-controls="sheet" aria-label="Open menu">
+          <svg aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet" id="sheet" hidden>
+      <nav aria-label="Menu">
+        <a href="#demo" data-stop="demo"><span class="line__dot" aria-hidden="true"></span>Phone</a>
+        <a href="#route" data-stop="route"><span class="line__dot" aria-hidden="true"></span>How it works</a>
+        <a href="#timetable" data-stop="timetable"><span class="line__dot" aria-hidden="true"></span>Features</a>
+        <a href="#control" data-stop="control"><span class="line__dot" aria-hidden="true"></span>Control</a>
+        <a href="#setup" data-stop="setup"><span class="line__dot" aria-hidden="true"></span>Setup</a>
+        <a href="#developers" data-stop="developers"><span class="line__dot" aria-hidden="true"></span>Self-host</a>
+        <a href="#download" data-stop="download"><span class="line__dot" aria-hidden="true"></span>Board</a>
+        <a href="https://github.com/yugkhandelwal/macremote" rel="noopener"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- MARK: Hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero__top">
+        <div class="hero__copy">
+          <h1 id="hero-title"><span class="ln"><span>Your Mac,</span></span> <span class="ln"><span>from anywhere.</span></span></h1>
+          <p class="lede">See and use your Mac from your iPhone, anywhere, directly.</p>
+        </div>
+        <div class="hero__cta">
+          <div class="cta-row">
+            <a class="btn btn--signal btn--lg" href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg" data-download>
+              <svg aria-hidden="true"><use href="#i-download"/></svg>
+              <span>Download for Mac</span>
+            </a>
+            <a class="btn btn--ghost btn--lg" href="https://github.com/yugkhandelwal/macremote" rel="noopener">
+              <svg aria-hidden="true"><use href="#i-github"/></svg>
+              <span>View on GitHub</span>
+            </a>
+          </div>
+          <ul class="specs" aria-label="Release details">
+            <li><span class="num">0.8.0</span></li>
+            <li>macOS 15 or later</li>
+            <li>Apple silicon &amp; Intel</li>
+            <li><span class="num">15 MB</span></li>
+            <li>Free</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <figure class="board" id="board" aria-labelledby="board-cap">
+          <div class="board__head">
+            <span class="board__title">
+              <svg aria-hidden="true"><use href="#i-signal"/></svg>
+              <span>Departures <span class="board__to">to your Mac</span></span>
+            </span>
+            <span class="board__clock" aria-hidden="true" data-clock></span>
+          </div>
+          <div class="board__grid" role="table" aria-label="Example MacRemote sessions" data-board></div>
+          <figcaption class="board__foot" id="board-cap">
+            <form class="depart" data-depart>
+              <label for="depart-city">Where are you right now?</label>
+              <div class="depart__field">
+                <input id="depart-city" name="city" type="text" autocomplete="off" maxlength="18" placeholder="Type a city" spellcheck="false">
+                <button type="submit" class="btn btn--signal btn--sm">Depart <svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+              </div>
+            </form>
+            <p class="board__note">Example sessions. Every real one is listed in the Mac app’s activity log.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- MARK: Demo -->
+    <section class="demo" id="demo" aria-labelledby="demo-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2 id="demo-title">The whole Mac, in your hand.</h2>
+          <p>Click, type, copy and move files as if you were at the desk, on Wi-Fi at home or mobile data across town. The phone shows the Mac’s real Retina pixels, encoded in hardware and sent straight to Safari, with no subscription and nothing to change on your router.</p>
+        </div>
+
+        <div class="demo__stage">
+          <div class="demo__tabs" role="tablist" aria-label="What the phone can do" aria-orientation="vertical">
+            <button role="tab" id="tab-screen" aria-controls="panel-demo" aria-selected="true" data-scene="screen">
+              <svg aria-hidden="true"><use href="#i-screen"/></svg>
+              <span><b>See the screen</b><small>Live, up to 60 frames a second</small></span>
+            </button>
+            <button role="tab" id="tab-pointer" aria-controls="panel-demo" aria-selected="false" tabindex="-1" data-scene="pointer">
+              <svg aria-hidden="true"><use href="#i-pointer"/></svg>
+              <span><b>Point and click</b><small>Trackpad or Touch, pinch to zoom</small></span>
+            </button>
+            <button role="tab" id="tab-keys" aria-controls="panel-demo" aria-selected="false" tabindex="-1" data-scene="keys">
+              <svg aria-hidden="true"><use href="#i-keys"/></svg>
+              <span><b>Type anything</b><small>⌘ ⌥ ⌃ ⇧, arrows, esc, F1–F12</small></span>
+            </button>
+            <button role="tab" id="tab-window" aria-controls="panel-demo" aria-selected="false" tabindex="-1" data-scene="window">
+              <svg aria-hidden="true"><use href="#i-window"/></svg>
+              <span><b>Show one window</b><small>Any display or a single app</small></span>
+            </button>
+            <button role="tab" id="tab-files" aria-controls="panel-demo" aria-selected="false" tabindex="-1" data-scene="files">
+              <svg aria-hidden="true"><use href="#i-folder"/></svg>
+              <span><b>Move files</b><small>Download to the phone, upload to the Mac</small></span>
+            </button>
+          </div>
+
+          <div class="demo__view" id="panel-demo" role="tabpanel" aria-labelledby="tab-screen" data-scene-view="screen">
+            <div class="demo__device">
+            <div class="iphone iphone--land" aria-hidden="true">
+              <div class="iphone__screen">
+                <img src="assets/img/phone-control.webp" alt="" width="800" height="369" loading="lazy">
+                <div class="fx">
+                  <div class="fx__bar"></div>
+                  <svg class="fx__cursor" viewBox="0 0 24 24"><path d="M5 2.5 19 13.2l-6.2 1 3.7 6.8-2.9 1.5-3.6-6.8L5 20.4Z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                  <span class="fx__tap"></span>
+                  <span class="fx__key" data-k="cmd"></span>
+                  <span class="fx__key" data-k="tab"></span>
+                  <span class="fx__key" data-k="type"></span>
+                  <span class="fx__key" data-k="esc"></span>
+                  <span class="fx__key" data-k="trackpad"></span>
+                  <span class="fx__toast"></span>
+                </div>
+              </div>
+            </div>
+            <div class="iphone iphone--port" aria-hidden="true">
+              <div class="iphone__screen">
+                <img data-port="window" src="assets/img/phone-screens.webp" alt="" width="480" height="960" loading="lazy">
+                <img data-port="files" src="assets/img/phone-files.webp" alt="" width="480" height="960" loading="lazy">
+              </div>
+            </div>
+            </div>
+            <p class="demo__cap" aria-live="polite" data-caption>The Mac’s desktop, live on the phone, with the keys in a rail at the side. Everything else is in the ••• menu.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MARK: Route -->
+    <section data-unfold class="route" id="route" aria-labelledby="route-title">
+      <div class="wrap">
+        <div class="sec-head sec-head--enamel">
+          <h2 id="route-title">The relay introduces them.<br>Then it steps aside.</h2>
+          <p>Your Mac stays connected to a small relay that you run on Cloudflare’s free plan. It only introduces your phone to your Mac. The picture, your typing, the clipboard and files go directly between the two, encrypted by WebRTC.</p>
+        </div>
+
+        <div class="map" data-map>
+          <svg class="map__h" viewBox="0 0 1200 330" role="img" aria-labelledby="map-t">
+            <title id="map-t">The iPhone and the Mac each send a signed hello to the relay. After that, the screen, input, clipboard and files travel on a direct encrypted line between the iPhone and the Mac.</title>
+            <path class="m-sig m-sig--a" d="M140 250 L140 150 Q140 70 220 70 L520 70"/>
+            <path class="m-sig m-sig--b" d="M680 70 L980 70 Q1060 70 1060 150 L1060 250"/>
+            <path class="m-direct" d="M140 250 L1060 250"/>
+            <path class="m-flow" d="M140 250 L1060 250"/>
+            <g class="m-stop m-stop--relay"><rect x="520" y="40" width="160" height="60" rx="30"/><text x="600" y="77">RELAY</text></g>
+            <g class="m-stop m-stop--end"><circle cx="140" cy="250" r="26"/><circle class="m-core" cx="140" cy="250" r="10"/></g>
+            <g class="m-stop m-stop--end"><circle cx="1060" cy="250" r="26"/><circle class="m-core" cx="1060" cy="250" r="10"/></g>
+            <text class="m-lab" x="140" y="312">iPhone</text>
+            <text class="m-lab" x="1060" y="312">Mac</text>
+            <text class="m-note" x="330" y="56">signed hello</text>
+            <text class="m-note" x="870" y="56">stays connected</text>
+            <text class="m-note m-note--direct" x="600" y="232">screen  ·  input  ·  clipboard  ·  files</text>
+          </svg>
+          <svg class="map__v" viewBox="0 0 360 620" role="img" aria-labelledby="map-tv">
+            <title id="map-tv">The iPhone and the Mac each send a signed hello to the relay. After that, everything travels directly between them, encrypted.</title>
+            <path class="m-sig m-sig--a" d="M250 80 Q270 80 270 110 L270 250"/>
+            <path class="m-sig m-sig--b" d="M270 370 L270 510 Q270 540 240 540 L215 540"/>
+            <path class="m-direct" d="M90 80 L90 540"/>
+            <path class="m-flow" d="M90 80 L90 540"/>
+            <g class="m-stop m-stop--relay"><rect x="210" y="250" width="120" height="120" rx="60"/><text x="270" y="316">RELAY</text></g>
+            <g class="m-stop m-stop--end"><circle cx="90" cy="80" r="24"/><circle class="m-core" cx="90" cy="80" r="9"/></g>
+            <g class="m-stop m-stop--end"><circle cx="90" cy="540" r="24"/><circle class="m-core" cx="90" cy="540" r="9"/></g>
+            <text class="m-lab m-lab--l" x="128" y="88">iPhone</text>
+            <text class="m-lab m-lab--l" x="128" y="548">Mac</text>
+            <text class="m-note m-note--direct m-note--rot" x="0" y="0" transform="translate(66 310) rotate(-90)">direct  ·  encrypted</text>
+          </svg>
+        </div>
+
+        <ol class="stops">
+          <li>
+            <h3>Pair once</h3>
+            <p>Scan the QR code on the Mac’s screen. Both screens show the same code, and the phone and the Mac exchange P-256 keys. A pairing code works once and expires after five minutes.</p>
+          </li>
+          <li>
+            <h3>Signed hello</h3>
+            <p>Each session is signed by both sides. The relay passes the offer and answer, but it can’t pretend to be either device.</p>
+          </li>
+          <li class="is-direct">
+            <h3>Direct and encrypted</h3>
+            <p>The screen, input, clipboard and files flow between the phone and the Mac. The relay never sees them, and there’s no port to open on your router.</p>
+          </li>
+        </ol>
+        <p class="route__more"><a class="link link--light" href="https://github.com/yugkhandelwal/macremote/blob/main/docs/architecture.md" rel="noopener">Read the architecture <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+      </div>
+    </section>
+
+    <!-- MARK: Timetable -->
+    <section data-unfold class="timetable" id="timetable" aria-labelledby="tt-title">
+      <div class="wrap">
+        <div class="sec-head sec-head--paper">
+          <h2 id="tt-title">Everything you do at the desk.</h2>
+          <p>One Home Screen app on the phone, one native app on the Mac. Here’s what runs between them.</p>
+        </div>
+
+        <div class="tt" role="table" aria-label="MacRemote features">
+          <div class="tt__row tt__row--head" role="row">
+            <span role="columnheader">Service</span>
+            <span role="columnheader">What it does</span>
+            <span role="columnheader">Detail</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-screen"/></svg></i>See the screen, live</span>
+            <span role="cell">The Mac’s real Retina pixels, captured with ScreenCaptureKit and sent straight to your phone.</span>
+            <span role="cell" class="tt__fact">H.264<span class="sep" aria-hidden="true">·</span>up to 60 fps</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-pointer"/></svg></i>Click, scroll, zoom</span>
+            <span role="cell">Drag to move the pointer and tap to click. Switch between Trackpad and Touch modes, and pinch to zoom into small text.</span>
+            <span role="cell" class="tt__fact">Trackpad<span class="sep" aria-hidden="true">·</span>Touch</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-keys"/></svg></i>Type with real keys</span>
+            <span role="cell">A full keyboard, plus a key bar whose modifiers stay pressed for the next key or click. Delete and Return work while you type.</span>
+            <span role="cell" class="tt__fact">⌘ ⌥ ⌃ ⇧ esc tab F1–F12</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-window"/></svg></i>Show one window</span>
+            <span role="cell">Pick any display or a single app window. A window fills the phone, follows moves and resizes, and taps land inside it.</span>
+            <span role="cell" class="tt__fact">Display<span class="sep" aria-hidden="true">·</span>Window</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-clip"/></svg></i>Copy and paste</span>
+            <span role="cell"><b>Copy</b> brings what’s selected on the Mac to your phone in one tap. <b>Paste</b> sends your phone’s clipboard to the Mac.</span>
+            <span role="cell" class="tt__fact">Mac ⇄ iPhone</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-folder"/></svg></i>Move files</span>
+            <span role="cell">Browse the folders you share, save to Files or Photos, and upload from the phone.</span>
+            <span role="cell" class="tt__fact">Shared folders only</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-signal"/></svg></i>Use it from anywhere</span>
+            <span role="cell">Home Wi-Fi or mobile data. The Mac connects out to your relay, and the phone reconnects by itself when you switch networks.</span>
+            <span role="cell" class="tt__fact">Wi-Fi<span class="sep" aria-hidden="true">·</span>5G<span class="sep" aria-hidden="true">·</span>LTE</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-sliders"/></svg></i>The ••• menu</span>
+            <span role="cell">Volume, brightness and music controls for the Mac, a tap away.</span>
+            <span role="cell" class="tt__fact">Volume<span class="sep" aria-hidden="true">·</span>Brightness<span class="sep" aria-hidden="true">·</span>Music</span>
+          </div>
+          <div class="tt__row" role="row">
+            <span role="rowheader" class="tt__name"><i class="pict"><svg aria-hidden="true"><use href="#i-refresh"/></svg></i>No App Store</span>
+            <span role="cell">The phone app is a web page you add to your Home Screen. It reloads by itself when a new version is deployed.</span>
+            <span role="cell" class="tt__fact">Safari<span class="sep" aria-hidden="true">·</span>Home Screen</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- MARK: Control -->
+    <section class="control" id="control" aria-labelledby="control-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2 id="control-title">You decide who boards.</h2>
+          <p>Only phones you pair and approve can connect. You can see every session, limit it, and end it from the Mac.</p>
+        </div>
+
+        <div class="control__grid">
+          <figure class="control__shot">
+            <img src="assets/img/mac-home.webp" alt="The MacRemote window on the Mac: a sidebar with Overview, Phones, Shared Files and Settings, and an Overview showing a phone controlling this Mac directly on the local network." width="1060" height="800" loading="lazy">
+          </figure>
+
+          <ul class="log">
+            <li>
+              <span class="lamp lamp--on" aria-hidden="true"></span>
+              <div><h3>Approve each phone</h3><p>Pairing needs the Mac’s screen in front of you. You choose <b>Allow Control</b> or <b>View Only</b>, and can remove a phone at any time.</p></div>
+            </li>
+            <li>
+              <span class="lamp" aria-hidden="true"></span>
+              <div><h3>A matching code on both screens</h3><p>When you pair, the phone and the Mac show the same code, so you know you’re pairing with the right device.</p></div>
+            </li>
+            <li>
+              <span class="lamp" aria-hidden="true"></span>
+              <div><h3>The Mac’s key lives in the Secure Enclave</h3><p>The Mac signs every session with a key that never leaves its Secure Enclave.</p></div>
+            </li>
+            <li>
+              <span class="lamp" aria-hidden="true"></span>
+              <div><h3>End a session from the Mac</h3><p>While a phone is connected, a banner shows on the Mac. Press <span class="keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>D</kbd></span> and the session ends.</p></div>
+            </li>
+            <li>
+              <span class="lamp" aria-hidden="true"></span>
+              <div><h3>Idle timeout and an activity log</h3><p>Sessions end after a period without use. The log records connections and transfers, never screen content, typing, clipboard text or file contents.</p></div>
+            </li>
+            <li>
+              <span class="lamp" aria-hidden="true"></span>
+              <div><h3>Face ID on the phone, folders you choose</h3><p>An optional Face ID lock keeps the phone app private. Phones see only the folders you share.</p></div>
+            </li>
+          </ul>
+        </div>
+        <p class="control__more"><a class="link" href="https://github.com/yugkhandelwal/macremote/blob/main/docs/threat-model.md" rel="noopener">Read the threat model <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+      </div>
+    </section>
+
+    <!-- MARK: Setup -->
+    <section class="setup" id="setup" aria-labelledby="setup-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2 id="setup-title">Three stops to your first session.</h2>
+          <p>About five minutes, once. After that, open the app on your phone and you’re on your Mac.</p>
+        </div>
+
+        <ol class="itin">
+          <li class="itin__stop">
+            <span class="itin__num" aria-hidden="true">1</span>
+            <div class="itin__body">
+              <h3>On the Mac</h3>
+              <p>Open <b>MacRemote.dmg</b> and drag MacRemote onto Applications. The first time, macOS says it can’t check the app because it isn’t distributed through Apple: in <b>System Settings › Privacy &amp; Security</b>, click <b>Open Anyway</b>. A setup assistant then gets Screen Recording and Accessibility working.</p>
+              <img src="assets/img/dmg-window.webp" alt="The MacRemote disk image window, with an arrow from the app to the Applications folder" width="1100" height="770" loading="lazy">
+            </div>
+          </li>
+          <li class="itin__stop">
+            <span class="itin__num" aria-hidden="true">2</span>
+            <div class="itin__body">
+              <h3>On the iPhone</h3>
+              <p>In Safari, open your relay address and tap <b>Share › Add to Home Screen</b>. Open MacRemote from the Home Screen and tap <b>Scan Pairing Code</b>.</p>
+              <img class="itin__pair" src="assets/img/pair-screen.webp" alt="The MacRemote phone app: Open MacRemote on your Mac, click Pair a Phone, then scan the code. A Scan Pairing Code button." width="416" height="240" loading="lazy">
+            </div>
+          </li>
+          <li class="itin__stop itin__stop--live">
+            <span class="itin__num" aria-hidden="true">3</span>
+            <div class="itin__body">
+              <h3>Approve, and you’re in</h3>
+              <p>Point the camera at the code on the Mac, check that the codes match, then choose <b>Allow Control</b> or <b>View Only</b> on the Mac. Done.</p>
+              <div class="mini-board" aria-hidden="true">
+                <span>STATUS</span><b>CONNECTED</b>
+              </div>
+            </div>
+          </li>
+        </ol>
+
+        <figure class="setup__strip">
+          <ul class="assist">
+            <li><img src="assets/img/setup-welcome.webp" alt="Setup assistant, Welcome: use this Mac from your iPhone" width="344" height="340" loading="lazy"><span><span class="num">1/6</span> Welcome</span></li>
+            <li><img src="assets/img/setup-screen.webp" alt="Setup assistant, Allow Screen Recording, with Screen Recording is allowed" width="344" height="340" loading="lazy"><span><span class="num">2/6</span> Screen Recording</span></li>
+            <li><img src="assets/img/setup-pair.webp" alt="Setup assistant, Pair your iPhone, with Paired: Phone" width="344" height="340" loading="lazy"><span><span class="num">5/6</span> Pair your iPhone</span></li>
+            <li><img src="assets/img/setup-ready.webp" alt="Setup assistant, You're set, with Open MacRemote when you log in" width="344" height="340" loading="lazy"><span><span class="num">6/6</span> Ready</span></li>
+          </ul>
+          <figcaption>The setup assistant on first launch. Its six steps: Welcome, Screen Recording, Control, Relay address, Pair your iPhone, Ready.</figcaption>
+        </figure>
+
+        <div class="setup__cta">
+          <a class="btn btn--signal btn--lg" href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg" data-download>
+            <svg aria-hidden="true"><use href="#i-download"/></svg><span>Download MacRemote 0.8.0</span>
+          </a>
+          <a class="link" href="https://github.com/yugkhandelwal/macremote/blob/main/docs/setup-guide.md" rel="noopener">Read the full setup guide <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- MARK: Developers -->
+    <section class="dev" id="developers" aria-labelledby="dev-title">
+      <div class="wrap dev__grid">
+        <div class="dev__copy">
+          <h2 id="dev-title">Run your own relay.</h2>
+          <p>The relay is a Cloudflare Worker that also serves the phone page. Deploy it to a free account in a couple of minutes, or use one someone shares with you. Everything is in the repository: the Mac app, the phone app, the relay and the protocol.</p>
+          <ul class="stack" aria-label="Built with">
+            <li>ScreenCaptureKit</li>
+            <li>VideoToolbox H.264</li>
+            <li>WebRTC</li>
+            <li>Cloudflare Workers</li>
+            <li>Secure Enclave P-256</li>
+            <li>SwiftUI + AppKit</li>
+          </ul>
+          <div class="dev__links">
+            <a class="btn btn--ghost" href="https://github.com/yugkhandelwal/macremote" rel="noopener"><svg aria-hidden="true"><use href="#i-github"/></svg><span>yugkhandelwal/macremote</span></a>
+            <a class="link link--muted" href="https://github.com/yugkhandelwal/macremote/blob/main/docs/install.md" rel="noopener">Relay install guide <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="link link--muted" href="https://github.com/yugkhandelwal/macremote/blob/main/packages/protocol/README.md" rel="noopener">Protocol <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </div>
+
+        <div class="term">
+          <div class="term__bar">
+            <span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>services/signaling</span>
+            <button class="term__copy" type="button" data-copy="#term-code" aria-label="Copy commands">
+              <svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span>
+            </button>
+          </div>
+<pre class="term__body"><code id="term-code"><span class="t-c"># once: clone and deploy the relay</span>
+git clone https://github.com/yugkhandelwal/macremote.git
+cd macremote/services/signaling
+npm ci
+npx wrangler login
+npx wrangler deploy        <span class="t-c"># prints your relay address</span>
+
+<span class="t-c"># optional: build the Mac app from source</span>
+tools/make-signing-cert.sh
+tools/install.sh</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- MARK: Questions -->
+    <section data-unfold class="faq" aria-labelledby="faq-title">
+      <div class="wrap faq__grid">
+        <h2 id="faq-title">Questions before you go.</h2>
+        <div class="faq__list">
+          <details>
+            <summary>What does it cost?</summary>
+            <p>Nothing. The Mac app is free, the phone app is a web page, and the relay runs on Cloudflare’s free plan. There’s no subscription and no account with us.</p>
+          </details>
+          <details>
+            <summary>Do I need an app from the App Store?</summary>
+            <p>No. Open your relay address in Safari and add it to your Home Screen. It opens full screen, like an app, and updates itself.</p>
+          </details>
+          <details>
+            <summary>Can the relay see my screen?</summary>
+            <p>No. The relay only passes the signed offer and answer that introduce the two devices. The picture, your typing, the clipboard and files travel between the phone and the Mac over encrypted WebRTC.</p>
+          </details>
+          <details>
+            <summary>Does it work on mobile data?</summary>
+            <p>Yes. The Mac connects out to your relay, so nothing needs opening on your router. Choose <b>Fast</b> for less delay on mobile data, or <b>Sharp</b> for every pixel on Wi-Fi.</p>
+          </details>
+          <details>
+            <summary>What do I need?</summary>
+            <p>A Mac with macOS 15 Sequoia or later (Apple silicon or Intel), an iPhone with Safari, and a relay address: your own, or one someone shares with you.</p>
+          </details>
+          <details>
+            <summary>Why does macOS say it can’t check the app?</summary>
+            <p>MacRemote isn’t distributed through Apple, so the first launch needs <b>Open Anyway</b> in System Settings › Privacy &amp; Security. You only do this once. Each release lists the DMG’s SHA-256 checksum so you can verify your copy.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- MARK: Now boarding -->
+    <section class="boarding" id="download" aria-labelledby="boarding-title">
+      <div class="wrap">
+        <h2 id="boarding-title" class="visually-hidden">Download MacRemote</h2>
+        <div class="board board--one" aria-hidden="true">
+          <div class="board__grid" data-final></div>
+        </div>
+        <div class="boarding__grid">
+          <div class="boarding__cta">
+            <p class="boarding__line">Your Mac is ready when you are.</p>
+            <div class="cta-row">
+              <a class="btn btn--signal btn--xl" href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg" data-download>
+                <svg aria-hidden="true"><use href="#i-download"/></svg><span>Download for Mac</span>
+              </a>
+              <a class="btn btn--ghost btn--lg" href="https://github.com/yugkhandelwal/macremote" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-github"/></svg><span>Star on GitHub</span>
+              </a>
+            </div>
+            <ul class="specs boarding__specs" aria-label="Release details">
+              <li>MacRemote.dmg</li>
+              <li><span class="num">0.8.0</span></li>
+              <li>macOS 15 Sequoia or later</li>
+              <li>Universal</li>
+              <li><span class="num">15 MB</span></li>
+            </ul>
+            <p class="boarding__meta">Check your copy with <code>shasum -a 256 MacRemote.dmg</code>. <a class="link link--muted" href="https://github.com/yugkhandelwal/macremote/releases" rel="noopener">All versions and release notes <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+          </div>
+          <div class="news">
+            <h3>New in 0.8.0</h3>
+            <ul>
+              <li>A redesigned Mac app: a sidebar with Overview, Phones, Shared Files and Settings, all in one window.</li>
+              <li>Drawn Mac and iPhone art that shows whether a phone is ready or connected.</li>
+              <li>A quieter setup assistant with plain buttons and fewer words.</li>
+              <li>The phone app restyled to match, in light and dark.</li>
+            </ul>
+            <p class="news__note">Updating from 0.7.0 keeps your pairing.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__in">
+      <a class="mark" href="#top" aria-label="MacRemote, back to top">
+        <img src="assets/img/icon-192.png" alt="" width="30" height="30" loading="lazy">
+        <span>MacRemote</span>
+      </a>
+      <nav class="foot__nav" aria-label="Footer">
+        <a href="https://github.com/yugkhandelwal/macremote" rel="noopener">GitHub</a>
+        <a href="https://github.com/yugkhandelwal/macremote/releases" rel="noopener">Releases</a>
+        <a href="https://github.com/yugkhandelwal/macremote/blob/main/docs/setup-guide.md" rel="noopener">Setup guide</a>
+        <a href="https://github.com/yugkhandelwal/macremote/blob/main/docs/troubleshooting.md" rel="noopener">Troubleshooting</a>
+        <a href="https://github.com/yugkhandelwal/macremote/blob/main/SECURITY.md" rel="noopener">Security</a>
+      </nav>
+      <p class="foot__fine">Mac, iPhone, Safari and Face ID are trademarks of Apple Inc. MacRemote is an independent project and is not affiliated with Apple.</p>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>

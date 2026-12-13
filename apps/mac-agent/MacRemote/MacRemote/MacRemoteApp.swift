@@ -21,7 +21,7 @@ extension Notification.Name {
 final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private var model: AppModel!
     private var mainWindow: NSWindow?
-    private var settingsWindow: NSWindow?
+    private let navigation = MainNavigation()
     private var setupWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var observer: Task<Void, Never>?
@@ -44,6 +44,10 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             return
         }
         buildMainMenu()
+        // Test mode: MACREMOTE_APPEARANCE=light or dark forces an appearance, for screenshots of both.
+        if AppSettings.testMode, let name = ProcessInfo.processInfo.environment["MACREMOTE_APPEARANCE"] {
+            NSApplication.shared.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+        }
         model = AppModel()
         model.approvePairing = { [weak self] name, code in await self?.askToPair(name, code: code) }
         // First run shows only the setup assistant; the main window and menu bar item follow when it's done.
@@ -59,7 +63,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
 
     /// Test mode only: follows commands written to `<folder>/cmd`, one per line, so screenshots for the docs
-    /// and layout checks can be made without clicking. Commands: `activate`, `open home|settings|setup`, `step N`,
+    /// and layout checks can be made without clicking. Commands: `activate`, `open home|phones|files|settings|setup`, `step N`,
     /// `pair`, `cancelpair`, `removeall`, `share PATH`, `shot NAME home|settings|setup`, `shotwin NAME WINDOW-ID`. Writes `<folder>/ack` after each batch.
     private func followTestCommands(in folder: String) {
         let commands = URL(fileURLWithPath: folder).appendingPathComponent("cmd")
@@ -76,7 +80,9 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                         switch words.dropFirst().first {
                         case "settings": showSettings()
                         case "setup": showSetup()
-                        default: showMain()
+                        case "phones": navigation.page = .phones; showMain()
+                        case "files": navigation.page = .files; showMain()
+                        default: navigation.page = .overview; showMain()
                         }
                     case "step": NotificationCenter.default.post(name: .macRemoteTestStep, object: Int(words.last ?? ""))
                     case "activate":
@@ -90,7 +96,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     case "shotwin" where words.count == 3:
                         await capture(windowID: CGWindowID(words[2]) ?? 0, to: "\(folder)/\(words[1]).png")
                     case "shot" where words.count == 3:
-                        let window = ["settings": settingsWindow, "setup": setupWindow][words[2]] ?? mainWindow
+                        let window = words[2] == "setup" ? setupWindow : mainWindow
                         window?.makeFirstResponder(nil)
                         try? await Task.sleep(for: .milliseconds(700))
                         await capture(window, to: "\(folder)/\(words[1]).png")
@@ -135,39 +141,30 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
 
     private func showMain() {
         if mainWindow == nil {
-            let view = HomeView(model: model, openSettings: { [weak self] in self?.showSettings() },
+            let view = HomeView(model: model, navigation: navigation,
                                 openSetup: { [weak self] in self?.showSetup() },
                                 chooseFolder: { [weak self] in self?.chooseFolder() },
                                 confirmWholeMac: { [weak self] in self?.confirmWholeMac() })
                 .modifier(ScreenshotAppearance())
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "MacRemote"
-            window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.styleMask.insert(.fullSizeContentView)
-            window.isMovableByWindowBackground = true
-            window.setContentSize(NSSize(width: 680, height: 720))
+            window.setContentSize(NSSize(width: 960, height: 700))
             window.delegate = self
             window.isReleasedWhenClosed = false
             window.center()
-            window.setFrameAutosaveName("MacRemoteMain")
+            window.setFrameAutosaveName("MacRemoteMainWindow")
             mainWindow = window
         }
         present(mainWindow)
     }
 
+    /// Settings is a page in the main window, not a window of its own.
     private func showSettings() {
-        if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(
-                model: model, openSetup: { [weak self] in self?.showSetup() }).modifier(ScreenshotAppearance())))
-            window.title = "MacRemote Settings"
-            window.styleMask.remove(.resizable)
-            window.styleMask.remove(.miniaturizable)
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
-        }
-        present(settingsWindow)
+        navigation.page = .settings
+        showMain()
     }
 
     private func showSetup() {
@@ -373,9 +370,14 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             case .ready, .inSession: "Ready for your iPhone"
             }
         }
-        menu.addItem(withTitle: summary, action: nil, keyEquivalent: "").isEnabled = false
+        let header = NSMenuItem()
+        let headerView = NSHostingView(rootView: MenuStatusHeader(reachability: Reachability(model), title: summary,
+                                                                  detail: model.session.map { "Showing \($0.showing)" }))
+        headerView.frame.size = headerView.fittingSize
+        header.view = headerView
+        header.setAccessibilityLabel(summary)
+        menu.addItem(header)
         if let session = model.session {
-            menu.addItem(withTitle: "Showing \(session.showing)", action: nil, keyEquivalent: "").isEnabled = false
             menu.addItem(item("Disconnect \(session.phoneName)", #selector(menuDisconnect)))
         }
         if model.sharesWholeMac {
@@ -481,25 +483,72 @@ final class SessionBanner {
     }
 }
 
+/// The floating banner during a session: Liquid Glass, a pulsing live dot, who's connected, and the way out.
 private struct SessionBannerView: View {
     let text: String
     let disconnect: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(.red).frame(width: 8, height: 8)
-            Text(text).font(.callout.weight(.medium))
+            ZStack {
+                Circle().fill(Palette.danger.opacity(0.35)).frame(width: 16, height: 16)
+                    .scaleEffect(pulse ? 1.2 : 0.6).opacity(pulse ? 0 : 1)
+                Circle().fill(Palette.danger).frame(width: 8, height: 8)
+            }
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(text).font(.system(size: 13, weight: .semibold))
+                Text("⌃⌥⌘D ends it from anywhere").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            }
             Button("Disconnect", action: disconnect)
                 .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .tint(Palette.dangerFill)
                 .controlSize(.small)
                 .help("Disconnect the phone (⌃⌥⌘D)")
         }
-        .padding(.leading, 14)
+        .padding(.leading, 12)
         .padding(.trailing, 8)
         .padding(.vertical, 7)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.separator))
+        .floatingGlass(in: Capsule())
+        .glassGroup()
+        .padding(10)
         .fixedSize()
+        .onAppear {
+            guard !reduceMotion else { return }
+            // Three pulses to draw the eye when the banner appears, then a steady dot.
+            withAnimation(.easeOut(duration: 1.4).repeatCount(3, autoreverses: false)) { pulse = true }
+        }
+    }
+}
+
+/// The top of the menu bar menu: the same glyph, the state in its color, and the session detail.
+private struct MenuStatusHeader: View {
+    let reachability: Reachability
+    let title: String
+    let detail: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().fill(reachability.tint.opacity(0.18)).frame(width: 32, height: 32)
+                Image(systemName: reachability.symbol ?? "laptopcomputer")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(reachability.tint)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(detail ?? reachability.word).font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(detail == nil ? reachability.tint : .secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(width: 280)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -22,6 +22,8 @@
 		A00100000000000000000053 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000053 /* HomeView.swift */; };
 		A00100000000000000000054 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000054 /* SetupView.swift */; };
 		A00100000000000000000055 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000055 /* SettingsView.swift */; };
+		A00100000000000000000099 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000099 /* Theme.swift */; };
+		A00100000000000000000098 /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000098 /* Artwork.swift */; };
 		A00100000000000000000070 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000070 /* AppIcon.icns */; };
 		A00100000000000000000011 /* RemoteController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000011 /* RemoteController.swift */; };
 		A00100000000000000000012 /* Identity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000012 /* Identity.swift */; };
@@ -44,6 +46,8 @@
 		A00200000000000000000053 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		A00200000000000000000054 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		A00200000000000000000055 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A00200000000000000000099 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A00200000000000000000098 /* Artwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Artwork.swift; sourceTree = "<group>"; };
 		A00200000000000000000070 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		A00200000000000000000011 /* RemoteController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteController.swift; sourceTree = "<group>"; };
 		A00200000000000000000012 /* Identity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Identity.swift; sourceTree = "<group>"; };
@@ -88,6 +92,8 @@
 				A00200000000000000000053 /* HomeView.swift */,
 				A00200000000000000000054 /* SetupView.swift */,
 				A00200000000000000000055 /* SettingsView.swift */,
+				A00200000000000000000099 /* Theme.swift */,
+				A00200000000000000000098 /* Artwork.swift */,
 				A00200000000000000000070 /* AppIcon.icns */,
 				A00200000000000000000011 /* RemoteController.swift */,
 				A00200000000000000000008 /* FrameSource.swift */,
@@ -192,6 +198,8 @@
 				A00100000000000000000053 /* HomeView.swift in Sources */,
 				A00100000000000000000054 /* SetupView.swift in Sources */,
 				A00100000000000000000055 /* SettingsView.swift in Sources */,
+				A00100000000000000000099 /* Theme.swift in Sources */,
+				A00100000000000000000098 /* Artwork.swift in Sources */,
 				A00100000000000000000011 /* RemoteController.swift in Sources */,
 				A00100000000000000000008 /* FrameSource.swift in Sources */,
 			);

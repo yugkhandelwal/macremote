@@ -1,93 +1,82 @@
 import AppKit
 import SwiftUI
 
-/// Settings: startup and menu bar, connection, privacy and security, and setup.
+/// Settings, shown as a page inside the main window: general, connection, permissions, privacy and about.
 struct SettingsView: View {
     @Bindable var model: AppModel
     var openSetup: () -> Void
 
     var body: some View {
-        Form {
-            Section("General") {
-                Toggle("Open MacRemote when you log in", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
-                if !model.runsFromApplications {
-                    Text("Move MacRemote to your Applications folder so it can open at login.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle("Turn on remote access when MacRemote opens", isOn: $model.settings.startRemoteAccessAtLaunch)
-                Toggle("Keep running in the menu bar when the window is closed", isOn: $model.settings.keepRunningInMenuBar)
-                Toggle("Keep this Mac awake while remote access is on", isOn: $model.settings.keepAwake)
+        Page(title: "Settings") {
+            SettingsGroup(title: "General") {
+                SwitchRow(title: "Open MacRemote when you log in",
+                          detail: model.runsFromApplications ? nil : "Move MacRemote to your Applications folder so it can open at login.",
+                          symbol: "power",
+                          isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+                SwitchRow(title: "Turn on remote access when MacRemote opens",
+                          symbol: "antenna.radiowaves.left.and.right",
+                          isOn: $model.settings.startRemoteAccessAtLaunch)
+                SwitchRow(title: "Keep running in the menu bar",
+                          symbol: "menubar.rectangle",
+                          isOn: $model.settings.keepRunningInMenuBar)
+                SwitchRow(title: "Keep this Mac awake",
+                          detail: "Closing a laptop's lid still puts it to sleep.",
+                          symbol: "sun.max",
+                          isOn: $model.settings.keepAwake)
                     .onChange(of: model.settings.keepAwake) { model.remote?.updateSleepAssertion() }
             }
 
-            Section {
-                LabeledContent("Relay address") {
+            SettingsGroup(title: "Connection",
+                          footer: "Changing the address reconnects. Paired phones need the same one.") {
+                SettingsRow(title: "Relay address", symbol: "network") {
                     TextField("Relay address", text: $model.settings.serverURL, prompt: Text("https://"))
                         .labelsHidden()
-                        .multilineTextAlignment(.trailing)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12).monospaced())
+                        .frame(maxWidth: 320)
                         .onSubmit { Task { await model.checkRelay() } }
                 }
-                HStack(spacing: 10) {
-                    Button("Check and Use") { Task { await model.checkRelay() } }.disabled(model.checkingRelay)
-                    if model.checkingRelay { ProgressView().controlSize(.small) }
-                    if let check = model.relayCheck {
-                        Label(check.text, systemImage: check.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(check.ok ? Color.green : Color.orange)
-                            .font(.callout)
+                SettingsRow(title: "Check the address", detail: model.relayCheck?.text,
+                            symbol: model.relayCheck.map { $0.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill" } ?? "checkmark.seal",
+                            symbolTint: model.relayCheck.map { $0.ok ? Palette.ready : Palette.warning } ?? Palette.action) {
+                    HStack(spacing: 8) {
+                        if model.checkingRelay { ProgressView().controlSize(.small) }
+                        Button("Check and Use") { Task { await model.checkRelay() } }.disabled(model.checkingRelay)
                     }
                 }
-            } header: {
-                Text("Connection")
-            } footer: {
-                Text("Your own Cloudflare relay. Changing it reconnects; paired phones need the same address.")
-                    .foregroundStyle(.secondary)
             }
 
-            Section("Permissions") {
-                PermissionRow(title: "Screen Recording", detail: "Lets your phone see this Mac's screen.",
-                              state: model.screenAccess ? .ok("Allowed") : .needed("Needed"),
-                              actionTitle: model.screenAccess ? nil : "Allow…") { model.requestScreenAccess() }
-                PermissionRow(title: "Accessibility", detail: "Lets a phone with control click and type.",
-                              state: accessState, actionTitle: accessActionTitle) {
-                    if model.accessibility == .missing { model.requestAccessibility() } else { model.testControl() }
-                }
+            SettingsGroup(title: "Permissions") {
+                PermissionRows(model: model)
             }
 
-            Section {
-                Picker("End a session after", selection: $model.settings.idleMinutes) {
-                    ForEach(AppSettings.idleChoices, id: \.self) { minutes in
-                        Text(minutes < 60 ? "\(minutes) minutes idle" : "\(minutes / 60) hour\(minutes == 60 ? "" : "s") idle").tag(minutes)
+            SettingsGroup(title: "Privacy",
+                          footer: "The log keeps 90 days of connections and file transfers, never your screen, typing, clipboard or files.") {
+                SettingsRow(title: "End an idle session after", symbol: "timer") {
+                    Picker("End a session after", selection: $model.settings.idleMinutes) {
+                        ForEach(AppSettings.idleChoices, id: \.self) { minutes in
+                            Text(minutes < 60 ? "\(minutes) minutes idle" : "\(minutes / 60) hour\(minutes == 60 ? "" : "s") idle").tag(minutes)
+                        }
                     }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                LabeledContent("Activity log") {
-                    Button("Open", action: model.openLog)
+                SettingsRow(title: "Activity log", symbol: "list.bullet.rectangle") {
+                    Button("Open", action: model.openLog).disabled(!model.hasRelay)
                 }
-            } header: {
-                Text("Privacy")
-            } footer: {
-                Text("The activity log keeps 90 days of connections and file transfers. It never records your screen, typing, clipboard or file contents.")
-                    .foregroundStyle(.secondary)
+                SettingsRow(title: "End a session from any app", symbol: "keyboard") {
+                    Text("⌃⌥⌘D").font(.system(size: 12, weight: .medium).monospaced()).foregroundStyle(Palette.inkSecondary)
+                }
             }
 
-            Section("About") {
-                LabeledContent("Setup assistant") { Button("Open…", action: openSetup) }
-                LabeledContent("Version") { Text(AppModel.version).foregroundStyle(.secondary).textSelection(.enabled) }
+            SettingsGroup(title: "About") {
+                SettingsRow(title: "Setup assistant", symbol: "list.bullet.clipboard") {
+                    Button("Open…", action: openSetup)
+                }
+                SettingsRow(title: "Version", symbol: "info.circle") {
+                    Text(AppModel.version).foregroundStyle(Palette.inkSecondary).textSelection(.enabled)
+                }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 540, height: 680)
-    }
-
-    private var accessState: PermissionRow.State {
-        switch model.accessibility {
-        case .missing: .needed("Needed")
-        case .allowed: .ok("Allowed")
-        case .works: .ok("Working")
-        case .ignored: .needed("Not working")
-        }
-    }
-
-    private var accessActionTitle: String {
-        model.accessibility == .missing ? "Allow…" : "Test"
     }
 }

@@ -133,6 +133,12 @@ final class AppModel {
     // MARK: Permissions
 
     func refreshPermissions() {
+        // Test mode only: MACREMOTE_PERMISSIONS=granted shows both permissions as allowed, for screenshots of a set-up Mac.
+        if AppSettings.testMode, ProcessInfo.processInfo.environment["MACREMOTE_PERMISSIONS"] == "granted" {
+            screenAccess = true
+            accessibility = .works
+            return
+        }
         screenAccess = CGPreflightScreenCaptureAccess()
         let trusted = AXIsProcessTrusted()
         if !trusted {
@@ -238,13 +244,19 @@ final class AppModel {
     /// The app's own icon, read from the bundle so it shows even before the Finder's icon cache knows the app.
     static let appIcon: NSImage = NSImage(named: "AppIcon") ?? NSApplication.shared.applicationIconImage
 
+    /// The last pairing code drawn, so redraws (the countdown ticks every second) reuse one bitmap.
+    private static var qrCache: (text: String, image: NSImage)?
+
+    /// Renders the QR code once into a plain bitmap. A Core Image-backed image would be re-rendered on every redraw.
     static func qrCode(_ text: String) -> NSImage? {
+        if let qrCache, qrCache.text == text { return qrCache.image }
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"
-        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)) else { return nil }
-        let image = NSImage(size: output.extent.size)
-        image.addRepresentation(NSCIImageRep(ciImage: output))
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let bitmap = CIContext(options: [.useSoftwareRenderer: false]).createCGImage(output, from: output.extent) else { return nil }
+        let image = NSImage(cgImage: bitmap, size: output.extent.size)
+        qrCache = (text, image)
         return image
     }
 
