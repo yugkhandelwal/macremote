@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import IOKit.pwr_mgt
+import Network
 import WebRTC
 
 /// Keeps this Mac reachable through the relay, pairs phones, and runs one signed session at a time.
@@ -46,6 +47,7 @@ final class RemoteController {
     }
     private var sleepAssertion: IOPMAssertionID = 0
     private var wakeObserver: NSObjectProtocol?
+    private let pathMonitor = NWPathMonitor()
     private var reconnectSoon = false
     private let identity: MacIdentity
     private(set) var server: URL
@@ -72,6 +74,15 @@ final class RemoteController {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) {
             [weak self] _ in MainActor.assumeIsolated { self?.reconnectNow() }
         }
+        // Switching Wi-Fi networks leaves the old relay socket looking open on this side, while the relay keeps
+        // forwarding phones to it and nothing arrives. Reconnect whenever the network route changes.
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let route = path.status == .satisfied
+                ? path.availableInterfaces.map(\.name).joined(separator: ",") + (path.supportsIPv4 ? "+4" : "") + (path.supportsIPv6 ? "+6" : "")
+                : nil
+            Task { @MainActor in self?.networkRouteChanged(to: route) }
+        }
+        pathMonitor.start(queue: .main)
     }
 
     /// Changes the relay address, reconnecting if remote access is on.
@@ -81,6 +92,16 @@ final class RemoteController {
         if wasOn { turnOff() }
         server = url
         if wasOn { turnOn() }
+    }
+
+    /// The last network route seen, or nil while offline.
+    private var networkRoute: String??
+
+    private func networkRouteChanged(to route: String?) {
+        defer { networkRoute = route }
+        // The first report is the network at launch; only later changes call for a new connection.
+        guard let previous = networkRoute, previous != route, route != nil else { return }
+        reconnectNow()
     }
 
     /// Drops the relay connection so the loop reconnects straight away.
@@ -159,7 +180,18 @@ final class RemoteController {
             var ticks = 0
             while !Task.isCancelled {
                 try await Task.sleep(for: .seconds(25))
-                try await relay.send(["t": "ping"])
+                // The relay answers every ping. Silence means the socket is dead even though it hasn't
+                // reported an error, so close it: that ends the receive below and the loop reconnects.
+                guard Date().timeIntervalSince(relay.lastHeard) < 60 else {
+                    relay.close()
+                    return
+                }
+                do {
+                    try await relay.send(["t": "ping"])
+                } catch {
+                    relay.close()
+                    return
+                }
                 // TURN credentials last two days; ask for fresh ones every six hours.
                 ticks += 1
                 if ticks % 864 == 0 { try await relay.send(["t": "ice"]) }
