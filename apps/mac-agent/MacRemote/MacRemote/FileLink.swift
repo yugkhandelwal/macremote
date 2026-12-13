@@ -45,7 +45,12 @@ final class FileLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     }
 
     /// True while a file is moving, so an idle timeout doesn't cut it off.
-    var isBusy: Bool { queue.sync { !downloads.isEmpty || !uploads.isEmpty } }
+    /// A transfer that hasn't moved for this long no longer counts: the phone has stalled or gone.
+    private static let stallLimit: TimeInterval = 120
+    private var lastProgress = Date()
+    var isBusy: Bool {
+        queue.sync { (!downloads.isEmpty || !uploads.isEmpty) && Date().timeIntervalSince(lastProgress) < Self.stallLimit }
+    }
 
     // MARK: Channel
 
@@ -65,6 +70,7 @@ final class FileLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         let binary = buffer.isBinary
         queue.async {
             self.channel = channel
+            self.lastProgress = Date()
             self.onActivity?()
             if binary { self.receiveChunk(data) } else if data.count < 16_384 { self.handle(data) }
         }
@@ -173,6 +179,7 @@ final class FileLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
                 hash.update(data: chunk)
                 sent += chunk.count
                 channel.sendData(RTCDataBuffer(data: header + chunk, isBinary: true))
+                self.queue.async { self.lastProgress = Date() }
                 self.onActivity?()
             }
             let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()

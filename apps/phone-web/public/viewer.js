@@ -36,6 +36,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let peer = null;
 let room = null;
+/** True while a pairing code is being used. */
+let pairingNow = false;
 /** Set by the Disconnect button: stop reconnecting until the person taps Connect. */
 let stopped = false;
 /** Set when the network changes or the app comes back to the screen: reconnect now if the video is down. */
@@ -246,7 +248,12 @@ document.querySelector('#disconnect').addEventListener('click', () => {
 
 // After a network change or a return to the screen, don't wait for timeouts to notice the video is down.
 function nudge() {
-  if (!stopped && peer?.connectionState !== 'connected') nudged = true;
+  if (!stopped && peer?.connectionState !== 'connected') {
+    nudged = true;
+    // The relay socket often dies with the old network; start over on a fresh one. Not while pairing,
+    // which has its own one-time code, and not mid-handshake, where the answer still has to go out on it.
+    if (!pairingNow && !peer) room?.close();
+  }
   retryNow?.();
 }
 addEventListener('online', nudge);
@@ -279,6 +286,12 @@ setInterval(() => { if (!panel.hidden) reloadIfUpdated(); }, 5 * 60 * 1000);
 
 /** An error the user has to act on; the page stops retrying. */
 class Stop extends Error {}
+
+/** The relay passed the hello on, but the Mac never answered: it may have dropped off, or removed this phone. */
+class NoAnswer extends Error {}
+const NO_ANSWER = 'Your Mac isn\'t answering. Trying again… If you removed this phone in MacRemote, scan a new pairing code.';
+/** Set after an unanswered hello, so the next attempt keeps saying so instead of a plain "Connecting…". */
+let macSilent = false;
 
 /** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected. */
 function show(message, offerScan = false, { busy = !offerScan } = {}) {
@@ -330,17 +343,23 @@ async function pair(link) {
   show('Pairing with your Mac…');
   const key = await phoneKey();
   const current = room = openRoom(link.macId);
+  pairingNow = true;
   try {
     await waitForMac(current);
     current.send({
       t: 'pair-request', pub: key.publicKey, name: deviceName(),
       proof: await hmac(link.secret, signed.pairProof(link.macId, key.publicKey))
     });
-    show('Confirm the pairing on your Mac.');
+    show('Confirm the pairing on your Mac.', true, { busy: true });
     const code = await pairCode(link.secret, link.macId, key.publicKey);
     document.querySelector('#pair-digits').textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
     pairCodeLine.hidden = false;
-    const reply = await current.next(['pair-ok', 'pair-denied'], 180000);
+    const reply = await current.next(['pair-ok', 'pair-denied', 'mac-offline'], 180000).catch(error => {
+      throw error.message === 'timeout'
+        ? new Stop('Your Mac didn\'t confirm in time. Click Pair a Phone on your Mac and scan the new code.')
+        : error;
+    });
+    if (reply.t === 'mac-offline') throw new Stop('Your Mac went offline before confirming. Scan a new pairing code when it\'s back.');
     if (reply.t === 'pair-denied') {
       throw new Stop(reply.reason === 'refused'
         ? 'Your Mac did not pair with this phone.'
@@ -353,6 +372,7 @@ async function pair(link) {
     }
     await savePairing({ macId: link.macId, macKey, pairedAt: Date.now() });
   } finally {
+    pairingNow = false;
     current.close();
   }
 }
@@ -363,14 +383,20 @@ async function session(pairing) {
   let connection = null;
   try {
     await waitForMac(current);
-    show('Connecting…');
+    // Scanning stays on offer: if this phone was removed on the Mac, a new code is the way back.
+    show(macSilent ? NO_ANSWER : 'Connecting…', true, { busy: true });
     const phoneNonce = randomNonce();
     const time = Date.now();
     current.send({
       t: 'hello', pub: key.publicKey, nonce: phoneNonce, time,
       sig: await key.sign(signed.hello(pairing.macId, key.publicKey, phoneNonce, time))
     });
-    const offer = await current.next(['offer', 'denied', 'busy', 'hello-refused'], 30000);
+    const offer = await current.next(['offer', 'denied', 'busy', 'hello-refused', 'mac-offline'], 20000).catch(error => {
+      if (error.message === 'timeout') macSilent = true;
+      throw error.message === 'timeout' ? new NoAnswer() : error;
+    });
+    macSilent = false;
+    if (offer.t === 'mac-offline') throw new Error('Your Mac went offline');
     if (offer.t === 'hello-refused') {
       throw new Stop('Your Mac didn\'t accept this phone\'s sign-in. Make sure the date and time are set automatically on both, then try again.');
     }
@@ -379,7 +405,7 @@ async function session(pairing) {
       throw new Stop('This phone is no longer paired with your Mac. Pair it again from MacRemote on the Mac.');
     }
     if (offer.t === 'busy') {
-      show('Another phone is using your Mac. Waiting…');
+      show('Another phone is using your Mac. Waiting…', true, { busy: true });
       await wait(5000);
       return;
     }
@@ -567,7 +593,17 @@ async function main() {
         button.hidden = false;
         return;
       }
-      if (!stopped) show('Can\'t reach your Mac. Trying again…', true, { busy: true });
+      if (!stopped) {
+        show(error instanceof NoAnswer ? NO_ANSWER : 'Can\'t reach your Mac. Trying again…', true, { busy: true });
+      }
+    }
+    if (endedByMac && endReason === 'removed') {
+      // The Mac's owner removed this phone: the old pairing can never work again, so go straight to scanning.
+      await forgetPairing();
+      files.close();
+      screens.detach();
+      show('Your Mac removed this phone. To connect again, click Pair a Phone on your Mac and scan the code.', true);
+      return;
     }
     if (stopped || endedByMac) {
       files.close();

@@ -318,7 +318,11 @@ export function createFiles({ toast, onOpenChange }) {
         if (cancelled) return;
         if (channel !== sending || sending.readyState !== 'open') throw new Error('Connection lost');
         if (sending.bufferedAmount > HIGH_WATER) {
-          await new Promise(resolve => sending.addEventListener('bufferedamountlow', resolve, { once: true }));
+          // Also wake on close: a dropped connection never drains, and this upload would block every later one.
+          await new Promise(resolve => {
+            sending.addEventListener('bufferedamountlow', resolve, { once: true });
+            sending.addEventListener('close', resolve, { once: true });
+          });
         }
         const piece = await file.slice(offset, offset + CHUNK).arrayBuffer();
         hash.update(piece);

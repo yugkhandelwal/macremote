@@ -56,6 +56,8 @@ final class RemoteController {
     private var loop: Task<Void, Never>?
     private var relay: RelayClient?
     private var pairing: (secret: Data, expires: Date)?
+    /// The pairing question on screen, and the phone connection it is for. Closed if that phone leaves.
+    private var pendingApproval: (cid: String, task: Task<Bool?, Never>)?
     /// Hello nonces seen recently, so a recorded hello can't be sent again.
     private var recentHellos: [String: Date] = [:]
     /// TURN servers from the relay, if its owner set them up. Shared with the phone in the signed offer.
@@ -221,7 +223,10 @@ final class RemoteController {
                     await handle(body, from: cid)
                 }
             case "gone":
-                if let cid = message["cid"] as? String { session?.phoneLeftRelay(cid) }
+                if let cid = message["cid"] as? String {
+                    session?.phoneLeftRelay(cid)
+                    if pendingApproval?.cid == cid { pendingApproval?.task.cancel() }
+                }
             default:
                 break
             }
@@ -292,8 +297,22 @@ final class RemoteController {
         let name = DeviceKey.cleanName(message["name"] as? String)
         let code = DeviceKey.pairCode(secret: pairing.secret, macId: identity.macId, phoneKey: phoneKey)
         if testMode { print("pairing code \(code)") }
-        let control = testMode ? true : await approvePairing(name, code)
-        guard let control else {
+        // The phone gives up after 3 minutes, and a question left open would block the next pairing,
+        // so the question closes when the phone leaves or that time is up.
+        let ask = approvePairing
+        let question = Task { testMode ? true : await ask(name, code) }
+        pendingApproval = (cid, question)
+        let deadline = Task { try await Task.sleep(for: .seconds(170)); question.cancel() }
+        let answer = await question.value
+        deadline.cancel()
+        if pendingApproval?.cid == cid { pendingApproval = nil }
+        if question.isCancelled {
+            log.record("Pairing not answered: \(name) left or waited too long")
+            onStatus("Pairing cancelled: the phone stopped waiting. Click Pair a Phone to try again.")
+            await reply(cid, ["t": "pair-denied", "reason": "expired"])
+            return
+        }
+        guard let control = answer else {
             log.record("Pairing refused: \(name)")
             onStatus("Pairing refused")
             await reply(cid, ["t": "pair-denied", "reason": "refused"])
@@ -315,7 +334,7 @@ final class RemoteController {
     }
 
     func removePhone(id: String) {
-        if session?.phone.id == id { endSession(reason: "Phone removed") }
+        if session?.phone.id == id { endSession(reason: "Phone removed", phoneReason: "removed") }
         if let phone = phones.phones.first(where: { $0.id == id }) { log.record("Removed \(phone.name) (\(id.prefix(8))); it can no longer connect") }
         try? phones.remove(id: id)
         onState(state)
@@ -665,6 +684,7 @@ private final class Session {
     var activity: NSObjectProtocol?
     private var answer: [String: Any]?
     private var waiter: CheckedContinuation<[String: Any], Error>?
+    private var phoneLeft = false
 
     init(phone: PairedPhone, cid: String) {
         self.phone = phone
@@ -681,12 +701,14 @@ private final class Session {
     func phoneLeftRelay(_ sender: String) {
         // Video may continue directly; only fail if we were still waiting for the answer.
         guard sender == cid, answer == nil else { return }
+        phoneLeft = true
         waiter?.resume(throwing: RemoteController.Failure("Your phone left before connecting"))
         waiter = nil
     }
 
     func waitForAnswer(timeout: Double) async throws -> [String: Any] {
         if let answer { return answer }
+        if phoneLeft { throw RemoteController.Failure("Your phone left before connecting") }
         let timer = Task { [weak self] in
             try await Task.sleep(for: .seconds(timeout))
             self?.waiter?.resume(throwing: RemoteController.Failure("Your phone did not answer"))
