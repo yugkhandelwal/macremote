@@ -235,7 +235,9 @@ final class RemoteController {
     private func handle(_ message: [String: Any], from cid: String) async {
         switch message["t"] as? String {
         case "pair-request":
-            await handlePairing(message, from: cid)
+            // The owner may take a while to answer. Keep reading the relay meanwhile, or its pongs go
+            // unread and the keep-alive would close the connection the answer has to go back on.
+            Task { await handlePairing(message, from: cid) }
         case "hello":
             await handleHello(message, from: cid)
         case "answer":
