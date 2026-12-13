@@ -13,6 +13,7 @@ const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const video = document.querySelector('#video');
 const panel = document.querySelector('#panel');
 const status = document.querySelector('#status');
+const stateWord = document.querySelector('#state-word');
 const button = document.querySelector('#connect');
 const scanButton = document.querySelector('#scan');
 const installTip = document.querySelector('#install-tip');
@@ -146,7 +147,7 @@ const lock = createLock({ button: document.querySelector('#lock'), toast: messag
 /** With the lock on, waits for Face ID (or the passcode) before connecting. */
 async function unlocked() {
   if (!lock.required || lock.unlocked) return;
-  show('Locked. Unlock to connect to your Mac.');
+  show('Locked. Unlock to connect to your Mac.', false, { busy: false, state: 'off' });
   unlockButton.hidden = false;
   try {
     await new Promise(resolve => {
@@ -293,10 +294,16 @@ const NO_ANSWER = 'Your Mac isn\'t answering. Trying again… If you removed thi
 /** Set after an unanswered hello, so the next attempt keeps saying so instead of a plain "Connecting…". */
 let macSilent = false;
 
-/** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected. */
-function show(message, offerScan = false, { busy = !offerScan } = {}) {
+/** The status words shared with the Mac app (apps/mac-agent/DESIGN.md), always shown with a symbol. */
+const STATE_WORDS = { ready: 'Ready', connecting: 'Connecting…', connected: 'Connected', off: 'Off', attention: 'Needs attention' };
+
+/** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected.
+    `state` picks the status word: still working means Connecting…, otherwise the person has something to do. */
+function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention' } = {}) {
   panel.hidden = false;
   panel.classList.toggle('busy', busy);
+  panel.dataset.state = state;
+  stateWord.textContent = STATE_WORDS[state];
   pairCodeLine.hidden = true;
   statsLine.hidden = true;
   topbar.hidden = true;
@@ -428,7 +435,7 @@ async function session(pairing) {
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
       video.srcObject = new MediaStream([track]);
       video.play().catch(() => {
-        show('Tap to start the video.');
+        show('Tap to start the video.', false, { busy: false, state: 'connected' });
         button.textContent = 'Start Video';
         button.hidden = false;
       });
@@ -576,7 +583,7 @@ async function main() {
   }
   const pairing = await loadPairing();
   if (!pairing) {
-    show('Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true);
+    show('Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true, { state: 'off' });
     return;
   }
   let failures = 0;
@@ -609,7 +616,8 @@ async function main() {
       files.close();
       screens.detach();
       show(!endedByMac ? 'Disconnected.'
-        : endReason === 'idle' ? 'Your Mac ended the session after 30 minutes without use.' : 'Your Mac ended the session.');
+        : endReason === 'idle' ? 'Your Mac ended the session after 30 minutes without use.' : 'Your Mac ended the session.',
+        false, { busy: false, state: 'off' });
       button.textContent = 'Connect';
       button.hidden = false;
       return;

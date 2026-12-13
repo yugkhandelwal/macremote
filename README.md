@@ -12,7 +12,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 </p>
 
 <p align="center">
-  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.7.0 for Mac</b></a>
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.8.0 for Mac</b></a>
   &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
@@ -38,13 +38,13 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
   <img src="docs/images/phone-tour.png" width="820" alt="Three iPhone screens: pairing, choosing a display or window, and browsing shared files">
 </p>
 
-The phone app is a web page you add to your Home Screen, so there's no App Store install. Turn the phone sideways for the full picture, with the key bar along the bottom:
+The phone app is a web page you add to your Home Screen, so there's no App Store install. It follows the phone's light or dark setting and uses the same colours and status words as the Mac app. Turn the phone sideways for the full picture, with the keys in a rail at the side:
 
 <p align="center">
-  <img src="docs/images/phone-control.png" width="720" alt="The phone in landscape showing the Mac's desktop with the Screen, Files, Copy and Paste buttons and the key bar">
+  <img src="docs/images/phone-control.png" width="720" alt="The phone in landscape showing the Mac's desktop, with the key rail on the right">
 </p>
 
-- **Top bar:** Screen (display, window and Sharp or Fast picture), Files, Copy, Paste and Disconnect. It fades while you work, so the Mac's screen stays clear.
+- **••• menu:** volume, brightness and music; Copy and Paste; Screen & Picture (display, window, Sharp or Fast); Files; hide the key bar; Face ID lock; Disconnect.
 - **Key bar:** Type opens the keyboard. Trackpad switches between moving the pointer and tapping where you point. Modifier keys stay pressed for the next key or click.
 - **Reconnects by itself:** when you switch from Wi-Fi to mobile data, or come back to the app.
 - **Updates itself:** the app reloads when a new version of the phone page is deployed.
@@ -52,11 +52,11 @@ The phone app is a web page you add to your Home Screen, so there's no App Store
 ## The Mac app
 
 <p align="center">
-  <img src="docs/images/mac-home.png" width="520" alt="The MacRemote main window showing a connected phone, paired phones and shared folders">
-  <img src="docs/images/mac-settings.png" width="400" alt="MacRemote Settings with General, Connection, Permissions and Privacy sections">
+  <img src="docs/images/mac-home.png" width="460" alt="The MacRemote window: a sidebar with Overview, Phones, Shared Files and Settings, and an Overview showing a phone controlling the Mac">
+  <img src="docs/images/mac-settings.png" width="460" alt="MacRemote Settings, a page in the same window, with General, Connection and Permissions sections">
 </p>
 
-- **Main window:** what's happening now, such as a phone connected, what it's showing, the route and the time. It also lists your paired phones and shared folders. **Remote access** at the top right turns everything on or off.
+- **One window, four pages:** **Overview** shows what's happening now (a phone connected, what it's showing, the route and the time), **Phones** lists paired phones, **Shared Files** lists shared folders, and **Settings** opens in the same window. The **Remote access** switch at the bottom of the sidebar turns everything on or off.
 - **Menu bar:** close the window and MacRemote keeps running in the menu bar. The icon shows off, ready or connected, and its menu covers the everyday actions.
 - **Settings:**
   - Open at login, turn on at launch, keep the Mac awake.
@@ -100,9 +100,9 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 | File | Version | For |
 | --- | --- | --- |
-| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.7.0 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.8.0 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
 
-**New in 0.7.0:** the Mac's key moves into its Secure Enclave (no more keychain password prompts), pairing shows a matching code on both screens, a banner and ⌃⌥⌘D show and end a session on the Mac, and the phone app gets a new layout for portrait and landscape, a ••• menu with volume, brightness and music controls, working Delete and Return while typing, and an optional Face ID lock. After updating from 0.6.0, pair your phone once more.
+**New in 0.8.0:** a redesigned Mac app with a sidebar and Settings in the same window, drawn Mac and iPhone art that shows the connection's state, a quieter setup assistant, and a phone app restyled to match in light and dark. Updating from 0.7.0 keeps your pairing.
 
 Anyone can download it from the link above, or you can send someone the DMG directly; see [docs/sharing.md](docs/sharing.md). Each release lists the file's SHA-256 checksum, so you can check a copy with `shasum -a 256 MacRemote.dmg`.
 

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#F5F6F9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101218" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -50,10 +51,10 @@
     </nav>
   </div>
   <textarea id="keyboard-input" aria-label="Type on the Mac" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
-  <main id="panel">
+  <main id="panel" data-state="connecting">
     <h1>MacRemote</h1>
+    <p id="state"><span class="spinner" aria-hidden="true"></span><span class="symbol" aria-hidden="true"></span><span id="state-word">Connecting…</span></p>
     <p id="status" role="status">Loading…</p>
-    <span class="spinner" aria-hidden="true"></span>
     <p id="pair-code" hidden><span class="label">Check that your Mac shows</span><span id="pair-digits"></span></p>
     <button id="unlock" hidden>Unlock with Face ID</button>
     <button id="connect" hidden>Try Again</button>

@@ -22,26 +22,51 @@ struct SetupView: View {
             case .done: "Ready"
             }
         }
+        var symbol: String {
+            switch self {
+            case .welcome: "laptopcomputer.and.iphone"
+            case .screen: "rectangle.dashed.badge.record"
+            case .accessibility: "cursorarrow.click.2"
+            case .relay: "network"
+            case .pair: "iphone.radiowaves.left.and.right"
+            case .done: "checkmark.seal.fill"
+            }
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             progress
-            Divider()
             ZStack {
                 ScrollView {
-                    content
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(32)
+                    VStack(alignment: .leading, spacing: 20) {
+                        if step != .welcome {
+                            IconTile(symbol: step.symbol, size: 56)
+                                .symbolEffect(.bounce, value: step)
+                        }
+                        content
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 40)
+                    .padding(.top, 16)
+                    .padding(.bottom, 16)
                 }
+                .scrollContentBackground(.hidden)
                 .id(step)
                 .transition(stepTransition)
             }
             .clipped()
-            Divider()
-            footer
         }
-        .frame(width: 600, height: 560)
+        // The buttons sit on their own row under the step, with no bar behind them; the step scrolls above them.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            footer
+                .padding(.horizontal, 40)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+        }
+        .background { AmbientCanvas().environment(\.ambientTint, Palette.action) }
+        .tint(Palette.actionFill)
+        .frame(width: 640, height: 600)
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in model.refreshPermissions() }
         .onReceive(NotificationCenter.default.publisher(for: .macRemoteTestStep)) { note in
             if AppSettings.testMode, let index = note.object as? Int, let next = Step(rawValue: index) { go(to: next) }
@@ -61,21 +86,29 @@ struct SetupView: View {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) { step = next }
     }
 
+    /// Step dots: done steps filled, the current one stretched into a capsule, with its name beside.
     private var progress: some View {
-        HStack(spacing: 6) {
-            ForEach(Step.allCases, id: \.self) { item in
-                VStack(spacing: 6) {
+        HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                ForEach(Step.allCases, id: \.self) { item in
                     Capsule()
-                        .fill(item.rawValue <= step.rawValue ? Color.accentColor : Color.secondary.opacity(0.25))
-                        .frame(height: 4)
-                    Text(item.title)
-                        .font(.caption)
-                        .foregroundStyle(item == step ? .primary : .secondary)
+                        .fill(item.rawValue <= step.rawValue ? Palette.action : Palette.divider)
+                        .frame(width: item == step ? 22 : 7, height: 7)
                 }
             }
+            Text("Step \(step.rawValue + 1) of \(Step.allCases.count)")
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Palette.inkSecondary)
+            Spacer()
+            Text(step.title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .contentTransition(.interpolate)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 40)
+        .padding(.top, 36)
+        .padding(.bottom, 8)
+        .animation(Motion.standard, value: step)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count): \(step.title)")
     }
@@ -94,11 +127,17 @@ struct SetupView: View {
     // MARK: Steps
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Image(nsImage: AppModel.appIcon).resizable().frame(width: 84, height: 84)
-            Text("Use this Mac from your iPhone").font(.largeTitle.weight(.semibold))
+        VStack(alignment: .leading, spacing: 14) {
+            PairingHero(reachability: .ready)
+                .frame(height: 170)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
+                .card(padding: 0)
+            Text("Use this Mac from your iPhone")
+                .font(.system(size: 30, weight: .bold)).tracking(-0.5)
+                .foregroundStyle(Palette.ink)
             Text("See the screen, click and type, and move files, from home or anywhere with a connection.")
-                .font(.title3).foregroundStyle(.secondary)
+                .font(.system(size: 15)).foregroundStyle(Palette.inkSecondary)
             VStack(alignment: .leading, spacing: 12) {
                 point("lock.shield", "Only phones you pair and approve can connect.")
                 point("arrow.left.arrow.right", "The picture, your input and files go straight between your iPhone and this Mac, encrypted. The relay only introduces them.")
@@ -160,7 +199,7 @@ struct SetupView: View {
                 if model.checkingRelay { ProgressView().controlSize(.small) }
                 if let check = model.relayCheck {
                     Label(check.text, systemImage: check.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(check.ok ? Color.green : Color.orange)
+                        .foregroundStyle(check.ok ? Palette.ready : Palette.warning)
                 }
             }
         }
@@ -187,7 +226,7 @@ struct SetupView: View {
                 Button(model.phones.isEmpty ? "Show Pairing Code" : "Pair Another Phone", action: model.pairPhone)
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.hasRelay)
-                if !model.hasRelay { Text("Add the relay address first.").font(.callout).foregroundStyle(.orange) }
+                if !model.hasRelay { Text("Add the relay address first.").font(.callout).foregroundStyle(Palette.warning) }
             }
         }
     }
@@ -216,11 +255,11 @@ struct SetupView: View {
             if step != .done && step != .welcome {
                 Button("Skip") { advance() }.buttonStyle(.borderless)
             }
-            Button(step == .done ? "Start Using MacRemote" : step == .welcome ? "Get Started" : "Continue") { advance() }
+            Button(step == .done ? "Start Using MacRemote" : step == .welcome ? "Set Up This Mac" : "Continue") { advance() }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
         }
-        .padding(16)
+        .controlSize(.large)
     }
 
     private func advance() {
@@ -235,24 +274,30 @@ struct SetupView: View {
 
     private func stepTitle(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.title.weight(.semibold))
-            Text(detail).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.system(size: 28, weight: .bold)).tracking(-0.4).foregroundStyle(Palette.ink)
+            Text(detail).font(.system(size: 15)).foregroundStyle(Palette.inkSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.bottom, 4)
     }
 
     private func statusLine(ok: Bool, good: String, bad: String) -> some View {
         Label(ok ? good : bad, systemImage: ok ? "checkmark.circle.fill" : "circle.dashed")
-            .font(.headline)
-            .foregroundStyle(ok ? Color.green : Color.secondary)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(ok ? Palette.ready : Palette.inkSecondary)
+            .contentTransition(.symbolEffect(.replace))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background((ok ? Palette.ready : Palette.inkSecondary).opacity(0.12), in: Capsule())
+            .animation(Motion.quick, value: ok)
     }
 
     private func point(_ symbol: String, _ text: String) -> some View {
         Label {
             Text(text).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.tint).frame(width: 24)
+            IconTile(symbol: symbol, tint: Palette.action, size: 26)
         }
-        .font(.body)
+        .font(.system(size: 13))
+        .foregroundStyle(Palette.ink)
     }
 }
