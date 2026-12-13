@@ -2,8 +2,8 @@
 // both devices sign what matters, so the relay cannot impersonate either one.
 import { DurableObject } from 'cloudflare:workers';
 import {
-  MAC_AUTH_MS, MAX_MESSAGE_CHARS, MAX_PHONES_PER_ADDRESS, MAX_PHONES_PER_ROOM, base64url, cleanIceServers, parseRoute,
-  verifyMacAuth, withinRate
+  MAC_AUTH_MS, MAX_MESSAGE_CHARS, MAX_PHONES_PER_ADDRESS, MAX_PHONES_PER_ROOM, base64url, cleanIceServers, macIsLive,
+  parseRoute, verifyMacAuth, withinRate
 } from './protocol.js';
 
 const TURN_TTL_SECONDS = 48 * 60 * 60;
@@ -39,16 +39,15 @@ export class Room extends DurableObject {
     const { role, macId } = parseRoute(new URL(request.url).pathname);
     const address = request.headers.get('CF-Connecting-IP') ?? 'local';
     if (role === 'phone') {
-      // Anyone who knows a Mac's ID could fill its phone slots. Limit each address, and when the room is
-      // full make room by closing the oldest phone connection instead of locking everyone out.
-      const phones = this.phones();
-      if (phones.filter(phone => phone.deserializeAttachment()?.address === address).length >= MAX_PHONES_PER_ADDRESS) {
-        return new Response('Too many connections', { status: 429 });
-      }
-      if (phones.length >= MAX_PHONES_PER_ROOM) {
-        const oldest = phones.reduce((a, b) => (a.deserializeAttachment()?.since ?? 0) <= (b.deserializeAttachment()?.since ?? 0) ? a : b);
-        oldest.close(1013, 'Room full');
-      }
+      // Anyone who knows a Mac's ID could fill its phone slots. Each address keeps at most a few connections,
+      // and a full room makes space by closing its oldest. A new connection always gets in: refusing it would
+      // lock out a phone whose earlier connections died without closing, as they do after a network change.
+      const oldestFirst = list => [...list].sort((a, b) => (a.deserializeAttachment()?.since ?? 0) - (b.deserializeAttachment()?.since ?? 0));
+      const live = () => this.phones().filter(phone => phone.readyState === WebSocket.OPEN);
+      const fromHere = oldestFirst(live().filter(phone => phone.deserializeAttachment()?.address === address));
+      for (const phone of fromHere.slice(0, Math.max(0, fromHere.length - MAX_PHONES_PER_ADDRESS + 1))) phone.close(1013, 'Replaced');
+      const open = oldestFirst(live());
+      for (const phone of open.slice(0, Math.max(0, open.length - MAX_PHONES_PER_ROOM + 1))) phone.close(1013, 'Room full');
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [role]);
@@ -90,8 +89,15 @@ export class Room extends DurableObject {
     }
   }
 
+  /** The Mac's connection, if it has proved itself and still pings. A silent one is closed. */
   mac() {
-    return this.ctx.getWebSockets('mac').find(socket => socket.deserializeAttachment()?.authed);
+    for (const socket of this.ctx.getWebSockets('mac')) {
+      const meta = socket.deserializeAttachment();
+      if (!meta?.authed) continue;
+      if (macIsLive(meta, this.ctx.getWebSocketAutoResponseTimestamp(socket))) return socket;
+      try { socket.close(1001, 'Silent'); } catch {}
+    }
+    return undefined;
   }
 
   phones() {

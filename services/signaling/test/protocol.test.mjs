@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { base64url, challengeText, fromBase64url, macIdFor, parseRoute, verifyMacAuth, withinRate } from '../src/protocol.js';
+import {
+  MAC_SILENT_MS, base64url, challengeText, fromBase64url, macIdFor, macIsLive, parseRoute, verifyMacAuth, withinRate
+} from '../src/protocol.js';
 
 async function macKey() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
@@ -62,4 +64,13 @@ test('keeps only usable TURN servers', async () => {
   assert.deepEqual(cleanIceServers({ iceServers: { urls: 'turns:turn.cloudflare.com:443', username: 'u', credential: 'c' } }),
     [{ urls: ['turns:turn.cloudflare.com:443'], username: 'u', credential: 'c' }]);
   assert.deepEqual(cleanIceServers(null), []);
+});
+
+test('a Mac that stops pinging counts as gone', () => {
+  const now = 1_000_000;
+  const meta = { since: now - 5 * MAC_SILENT_MS };
+  assert.equal(macIsLive({ since: now - 1000 }, null, now), true, 'just connected, no ping yet');
+  assert.equal(macIsLive(meta, new Date(now - 25_000), now), true, 'pinged recently');
+  assert.equal(macIsLive(meta, new Date(now - MAC_SILENT_MS), now), false, 'silent too long');
+  assert.equal(macIsLive(meta, null, now), false, 'never pinged since connecting long ago');
 });

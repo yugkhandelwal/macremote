@@ -60,7 +60,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
 
     /// Test mode only: follows commands written to `<folder>/cmd`, one per line, so screenshots for the docs
     /// and layout checks can be made without clicking. Commands: `activate`, `open home|settings|setup`, `step N`,
-    /// `pair`, `cancelpair`, `share PATH`, `shot NAME home|settings|setup`, `shotwin NAME WINDOW-ID`. Writes `<folder>/ack` after each batch.
+    /// `pair`, `cancelpair`, `removeall`, `share PATH`, `shot NAME home|settings|setup`, `shotwin NAME WINDOW-ID`. Writes `<folder>/ack` after each batch.
     private func followTestCommands(in folder: String) {
         let commands = URL(fileURLWithPath: folder).appendingPathComponent("cmd")
         Task {
@@ -85,6 +85,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     case "relay": if words.count > 1 { model.settings.serverURL = words[1] }   // display only; not applied
                     case "pair": model.pairPhone()
                     case "cancelpair": model.cancelPairing()
+                    case "removeall": for phone in model.phones { model.removePhone(phone) }
                     case "share": if words.count > 1 { model.shareFolder(URL(fileURLWithPath: words.dropFirst().joined(separator: " "))) }
                     case "shotwin" where words.count == 3:
                         await capture(windowID: CGWindowID(words[2]) ?? 0, to: "\(folder)/\(words[1]).png")
@@ -233,7 +234,13 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         alert.addButton(withTitle: "View Only")
         alert.addButton(withTitle: "Don't Pair")
         NSApplication.shared.requestUserAttention(.criticalRequest)
-        switch await alert.beginSheetModal(for: window) {
+        // Closed from code when the phone stops waiting, so a stale question never blocks the next one.
+        let response = await withTaskCancellationHandler {
+            await alert.beginSheetModal(for: window)
+        } onCancel: {
+            Task { @MainActor in window.endSheet(alert.window, returnCode: .abort) }
+        }
+        switch response {
         case .alertFirstButtonReturn: return true
         case .alertSecondButtonReturn: return false
         default: return nil

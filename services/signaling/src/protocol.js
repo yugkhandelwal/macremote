@@ -48,6 +48,18 @@ export async function verifyMacAuth(macId, nonce, message) {
   }
 }
 
+/** How long a Mac may go without a keep-alive ping before the relay treats it as gone. It pings every 25 s. */
+export const MAC_SILENT_MS = 70_000;
+
+/**
+ * Whether a Mac connection still answers. After a network change or sleep its socket can stay open here
+ * long after the Mac is gone; phones sent there would wait for a reply that never comes.
+ * `lastPing` is when the relay last answered its ping, or null if it hasn't pinged yet.
+ */
+export function macIsLive(meta, lastPing, now = Date.now()) {
+  return now - Math.max(meta?.since ?? 0, lastPing?.getTime() ?? 0) < MAC_SILENT_MS;
+}
+
 /** Counts a message against a fixed one-minute window. Returns false once the limit is passed. */
 export function withinRate(meta, now = Date.now()) {
   if (now - (meta.windowStart ?? 0) >= 60_000) {
