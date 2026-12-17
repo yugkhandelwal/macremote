@@ -22,7 +22,7 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 
 | From | Message | Meaning |
 | --- | --- | --- |
-| Mac → phone | `mode {control, why?, pointer?, can?, name?}` | Whether the phone may control the Mac; sent on open and whenever it changes. `why: "accessibility"` means control waits for the Mac's Accessibility permission. `pointer: true` means the Mac can leave the pointer out of the picture (see below). `can` lists what `ask` may be used for: `view`, `watch`, `curtain`, `actions`, `icons`, `sound`. `name` is the Mac's name. |
+| Mac → phone | `mode {control, why?, pointer?, can?, name?}` | Whether the phone may control the Mac; sent on open and whenever it changes. `why: "accessibility"` means control waits for the Mac's Accessibility permission. `pointer: true` means the Mac can leave the pointer out of the picture (see below). `can` lists what `ask` may be used for: `view`, `watch`, `curtain`, `actions`, `icons`, `sound`, `extend`. `name` is the Mac's name. |
 | Phone → Mac | `quality {v: "sharp" or "fast"}` | Full Retina pixels, or a quarter as many for less delay. Allowed when viewing only. |
 | Phone → Mac | `clip-get {id, copy}` | Copy tap: ask for the Mac clipboard's text. With `copy`, the Mac first presses ⌘C and waits up to a second for the clipboard to change, so one tap copies the current selection. Control-mode phones only. |
 | Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
@@ -45,6 +45,7 @@ The phone sends `ask {id, q, …}` and the Mac replies once with `answer {id, �
 | `watch` | `x, y, w, h` (0–1 of the picture), `goal` (`change` or `still`), `push? {endpoint, p256dh, auth, key}` | As `watch-state`. `key` is the private half of a VAPID key pair the phone made for this purpose; the Mac keeps it in memory only. |
 | `watch-state`, `watch-stop` | | `{watching, goal?, since?}` |
 | `curtain` | `on?` | `{on}`; without `on`, only reports |
+| `extend` | `on?`, `w?`, `h?` (the picture's room on the phone) | `{on, w?, h?}`, the display's size in points. `on: true` adds a virtual display in that shape and shows it, `false` removes it. With only a size, the display takes the new shape if there is one; with neither, this only reports. Choosing another `source` removes the display |
 | `actions` | | `{apps: [{id, n, run?}], shortcuts: [{id, n}]}` |
 | `icon` | `item`, an app's `id` from the latest `actions`, or a window's `p` from `spaces` | `{png}`, base64, 96 pixels square |
 | `open`, `shortcut` | `item`, an `id` from the latest `actions` | `{name, finished?}` |

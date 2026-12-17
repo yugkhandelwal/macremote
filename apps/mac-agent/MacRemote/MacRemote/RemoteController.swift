@@ -85,6 +85,9 @@ final class RemoteController {
 
     private let parked = ParkedUploads()
     private let curtain: Curtain
+    private let phoneDisplay: PhoneDisplay
+    /// Runs out a short while after a lost connection, then takes the phone's display away.
+    private var phoneDisplayTask: Task<Void, Never>?
     private let actions: MacActions
     private let watcher = Watcher()
     /// Runs out a short while after a lost connection, then locks the Mac and lifts the curtain.
@@ -92,6 +95,7 @@ final class RemoteController {
 
     init(server: URL, testMode: Bool) throws {
         curtain = Curtain(testMode: testMode)
+        phoneDisplay = PhoneDisplay(testMode: testMode)
         actions = MacActions(testMode: testMode)
         identity = try MacIdentity.loadOrCreate()
         if identity.isNew { log.record("Moved this Mac's key into the Secure Enclave. Phones paired before must pair again.") }
@@ -199,6 +203,7 @@ final class RemoteController {
         stopWatching()
         endSession(reason: "Remote access turned off", phoneReason: .off)
         if curtain.isDown { lockAndLift() }
+        phoneDisplay.hide()
         onRelayProblem(nil)
         relay?.close()
         relay = nil
@@ -441,6 +446,7 @@ final class RemoteController {
         session.takesSoundTrack = message["sound"] as? String == "track"
         self.session = session
         curtainTask?.cancel()
+        phoneDisplayTask?.cancel()
         state = .inSession(phone.name)
         onStatus("\(phone.name) is connecting…")
         session.task = Task {
@@ -477,9 +483,19 @@ final class RemoteController {
         if state != .off { state = relay == nil ? .connecting : .ready }
         onSession(nil)
         if let reason { onStatus(reason) }
+        // The phone usually comes back after a lost connection; keep its display and the curtain as they are meanwhile.
+        let comesBack = [.lost, .access, .replaced, .noDisplay].contains(phoneReason)
+        phoneDisplayTask?.cancel()
+        if !comesBack {
+            phoneDisplay.hide()
+        } else if phoneDisplay.isOn {
+            phoneDisplayTask = Task {
+                try? await Task.sleep(for: .seconds(phoneDisplayGrace))
+                if !Task.isCancelled, self.session == nil { phoneDisplay.hide() }
+            }
+        }
         guard curtain.isDown else { return }
-        // The phone usually comes back after a lost connection; keep the screen covered meanwhile.
-        if [.lost, .access, .replaced, .noDisplay].contains(phoneReason) {
+        if comesBack {
             curtainTask?.cancel()
             curtainTask = Task {
                 try? await Task.sleep(for: .seconds(curtainGrace))
@@ -536,6 +552,47 @@ final class RemoteController {
         }
     }
 
+    // MARK: The phone as a display
+
+    /// How long the display stays for a phone that lost its connection, so its windows aren't moved about for nothing.
+    private var phoneDisplayGrace: Double { testMode ? 4 : 30 }
+
+    /// `on` adds or removes the display. Without it, a size gives the display that's there a new shape.
+    private func handleExtend(_ message: [String: Any], session: Session) async throws -> [String: Any] {
+        let on = message["on"] as? Bool
+        if on == false {
+            if phoneDisplay.isOn {
+                if session.source?.target == phoneDisplay.target { try await show(.mainDisplay, session: session) }
+                phoneDisplay.hide()
+                log.record("\(session.phone.name) stopped being a display of this Mac")
+            }
+        } else if let width = (message["w"] as? NSNumber)?.doubleValue, let height = (message["h"] as? NSNumber)?.doubleValue,
+                  on == true || phoneDisplay.belongs(to: session.phone) {
+            let wasOn = phoneDisplay.belongs(to: session.phone)
+            let target = try await phoneDisplay.show(width: width, height: height, phone: session.phone)
+            // The phone may have left while macOS was adding the display.
+            guard self.session === session else {
+                if self.session == nil { phoneDisplay.hide() }
+                throw Failure("Connection lost")
+            }
+            do {
+                try await show(target, session: session)
+            } catch {
+                phoneDisplay.hide()
+                throw error
+            }
+            if !wasOn { log.record("\(session.phone.name) became a display of this Mac") }
+        }
+        guard phoneDisplay.belongs(to: session.phone) else { return ["on": false] }
+        return ["on": true, "w": phoneDisplay.size.width, "h": phoneDisplay.size.height]
+    }
+
+    private func show(_ target: CaptureTarget, session: Session) async throws {
+        guard let source = session.source else { throw Failure("Connection lost") }
+        session.summary?.showing = try await source.select(target)
+        if self.session === session { onSession(session.summary) }
+    }
+
     // MARK: Tell Me When
 
     func stopWatching() {
@@ -584,17 +641,22 @@ final class RemoteController {
 
     private func run(_ session: Session, phoneNonce: String) async throws {
         let source: FrameSource
+        // A phone that was a display a moment ago still is. Otherwise the display has no phone to show it.
+        let extended = session.phone.control && phoneDisplay.belongs(to: session.phone) ? phoneDisplay.target : nil
+        if extended == nil { phoneDisplay.hide() }
         if testMode {
             let synthetic = SyntheticSource()
             session.frame.current = CGRect(x: 0, y: 0, width: 1512, height: 982)
             session.link.onInput = { synthetic.toggleMarker() }
             session.link.fakeClipboard = "Text from the test Mac"
+            if let extended { _ = try await synthetic.select(extended) }
             source = synthetic
         } else {
-            source = ScreenSource(target: .mainDisplay, frame: session.frame)
+            source = ScreenSource(target: extended ?? .mainDisplay, frame: session.frame)
         }
         session.summary = SessionSummary(phoneId: session.phone.id, phoneName: session.phone.name, control: false, started: Date(),
-                                         showing: testMode ? SyntheticSource.displayName : CaptureSources.displayName(CGMainDisplayID()),
+                                         showing: extended != nil ? session.phone.name
+                                             : testMode ? SyntheticSource.displayName : CaptureSources.displayName(CGMainDisplayID()),
                                          route: nil, waitingForAccess: false)
         source.onTargetChange = { [weak self, weak session] _, name in
             Task { @MainActor in
@@ -755,6 +817,7 @@ final class RemoteController {
         session.link.setMode(control: control ? InputController(dryRun: testMode, frame: session.frame) : nil, waitingForAccess: waitingForAccess)
         // A phone that may only look can't lift the curtain, so don't leave it down.
         if curtain.isDown, !control { lockAndLift() }
+        if !control { phoneDisplay.hide() }
         session.summary?.control = control
         session.summary?.waitingForAccess = waitingForAccess
         onSession(session.summary)
@@ -795,7 +858,9 @@ final class RemoteController {
             }
             if lostFor > (announced ? 8 : 20) { return }
             if ticks % 10 == 0, peer.connectionState == .connected { await logStats(peer) }
-            if session.clock.idleFor > idleLimit, !(session.files?.isBusy ?? false) { throw IdleTimeout() }
+            // A phone that is a display is in use for as long as someone is at the Mac.
+            let idle = phoneDisplay.isOn && !testMode ? min(session.clock.idleFor, PhoneDisplay.macIdleFor) : session.clock.idleFor
+            if idle > idleLimit, !(session.files?.isBusy ?? false) { throw IdleTimeout() }
         }
     }
 
@@ -848,6 +913,8 @@ final class RemoteController {
                 session.summary?.showing = name
                 onSession(session.summary)
                 log.record("\(session.phone.name) switched the picture to \(name)")
+                // Showing something else leaves the phone's own display with nobody to see it.
+                if phoneDisplay.isOn, source.target != phoneDisplay.target { phoneDisplay.hide() }
                 reply(["t": "source", "id": id, "name": name])
             } catch {
                 reply(["t": "source", "id": id, "error": error.localizedDescription])
@@ -858,7 +925,8 @@ final class RemoteController {
     }
 
     /// What the phone may ask for besides input, sent with `mode` so a page never offers what this Mac can't do.
-    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound", "icons", "levels"] + (Desktops.isAvailable ? ["spaces"] : [])
+    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound", "icons", "levels"]
+        + (Desktops.isAvailable ? ["spaces"] : []) + (PhoneDisplay.isAvailable ? ["extend"] : [])
 
     /// The phone's requests that have an answer. Only phones that control this Mac right now get this far.
     private func handleAsk(_ message: [String: Any], session: Session, reply: @escaping ([String: Any]) -> Void) {
@@ -867,7 +935,7 @@ final class RemoteController {
             session.phoneView(testMode).read(known: (message["g"] as? NSNumber)?.intValue, reply: reply)
         case "view-do":
             session.phoneView(testMode).act(message, reply: reply)
-        case "curtain", "watch", "watch-state", "watch-stop", "actions", "icon", "open", "shortcut", "lock", "sound", "levels", "spaces", "space":
+        case "curtain", "watch", "watch-state", "watch-stop", "actions", "icon", "open", "shortcut", "lock", "sound", "levels", "spaces", "space", "extend":
             Task {
                 do { reply(try await perform(message, session: session)) } catch { reply(["error": error.localizedDescription]) }
             }
@@ -894,7 +962,10 @@ final class RemoteController {
             session.soundTrack?.set(on: message["on"] as? Bool ?? false)
             return [:]
         case "levels":
-            return levels.answer(message, display: shownDisplay(session))
+            // The phone's own display has no brightness to set; the Mac's still does.
+            return levels.answer(message, display: phoneDisplay.isOn ? CGMainDisplayID() : shownDisplay(session))
+        case "extend":
+            return try await handleExtend(message, session: session)
         case "spaces":
             return desktops(session).list(on: shownDisplay(session))
         case "space":

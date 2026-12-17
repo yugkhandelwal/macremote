@@ -14,6 +14,7 @@ import { createLater } from '/later.js';
 import { createBell } from '/bell.js';
 import { createDesktops } from '/desktops.js';
 import { createCurtain } from '/curtain.js';
+import { createExtend } from '/extend.js';
 import { createSound, tuned } from '/sound.js';
 import { createMacs } from '/macs.js';
 import { createSheet, icon } from '/sheet.js';
@@ -51,6 +52,9 @@ const screens = createScreens({ mac, toast: say });
 const desktops = createDesktops({ mac, screens, toast: say, pictureBox: () => pictureBox(), onPlace: place => showPlace(place) });
 const bell = createBell({ mac, toast: say });
 createCurtain({ mac, toast: say });
+const extend = createExtend({
+  mac, toast: say, pictureArea: () => ({ w: video.offsetWidth, h: video.offsetHeight }), onShown: () => closeMenu()
+});
 
 // These pages' scripts come after the picture.
 const later = createLater({ mac, toast: say });
@@ -208,6 +212,7 @@ function openMenu() {
   showMenuDetail();
   menuSheet.open();
   levels.look();
+  extend.look();
 }
 const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);

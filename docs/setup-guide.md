@@ -56,6 +56,7 @@ Your iPhone now connects to the Mac whenever you open the app and the Mac is rea
     - The tiles at the top change the Mac's volume and brightness and control music. The menu stays open so you can tap them again. Brightness works on the Mac's own display and Apple displays.
     - **Copy from Mac** brings what's selected on the Mac to your phone, and **Paste to Mac** sends your phone's clipboard to the Mac.
     - **Display** shows another display, and sets the picture to Sharp or Fast.
+    - **External Display** makes the phone one more display of your Mac. Drag windows to it from the Mac, and arrange it in **System Settings › Displays** like any other. Turn the phone and the display turns too. Switch it off, choose something else in **Display**, or disconnect, and macOS moves its windows back. After a lost connection the display stays for 30 seconds, so the phone can come back to it.
     - **Phone View** shows the buttons, lists and fields of the window in front at phone size.
     - **Files** opens folders you've shared. If the connection drops during a transfer, it continues when the phone is back, for up to 10 minutes.
     - **Tell Me When** watches part of the screen. Drag over it, choose **It changes** or **It stops changing**, and tap **Start Watching**. Allow notifications when asked, and you can close the app. On an iPhone, notifications need the Home Screen app. The Mac's menu bar shows that it's watching, with a way to stop.
