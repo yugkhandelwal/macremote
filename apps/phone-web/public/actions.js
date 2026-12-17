@@ -1,6 +1,6 @@
 // One-tap things: open an app, run a Shortcut, lock the Mac, and cover its display.
 
-import { ask, createSheet, icon } from './sheet.js';
+import { ask, createSheet, icon, showContent, showWaiting } from './sheet.js';
 
 const RECENT = 4;
 
@@ -114,7 +114,8 @@ export function createActions({ mac, toast }) {
     const rest = matching.filter(item => !used.includes(item));
     seeing.disconnect();
     queue = [];
-    list.replaceChildren(
+    showContent(
+      list,
       ...group('Used lately', used), ...group('Shortcuts', rest.filter(item => item.kind === 'shortcut')),
       ...group('Open apps', rest.filter(item => item.run)), ...group('Apps', rest.filter(item => item.kind === 'app' && !item.run))
     );
@@ -127,13 +128,17 @@ export function createActions({ mac, toast }) {
     sheet.open();
     filter.value = '';
     if (items.length) draw();
-    else say('Asking your Mac…');
+    else {
+      say('');
+      showWaiting(list, 6);
+    }
     try {
       const { apps, shortcuts } = await mac.ask('actions', {}, { timeout: 15000 });
       items = [...apps.map(item => ({ ...item, kind: 'app' })), ...shortcuts.map(item => ({ ...item, kind: 'shortcut' }))];
       search.hidden = items.length < 12;
       if (sheet.isOpen) draw();
     } catch (error) {
+      if (!items.length) list.replaceChildren();
       say(error.message);
     }
   });

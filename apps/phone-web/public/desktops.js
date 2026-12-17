@@ -2,7 +2,7 @@
 // go there, or a window below to bring it up wherever it is. Three fingers on the picture do the same as on a Mac's
 // trackpad: left or right moves one along, up opens this page.
 
-import { createSheet, icon } from './sheet.js';
+import { createSheet, icon, showContent, showWaiting } from './sheet.js';
 
 /** Where a window is drawn on its desktop's map, in percent, kept inside the map and never too small to see. */
 export function placeOf([x, y, w, h]) {
@@ -13,7 +13,9 @@ export function placeOf([x, y, w, h]) {
   return { left: percent(keep(x, width)), top: percent(keep(y, height)), width: percent(width), height: percent(height) };
 }
 
-export function createDesktops({ mac, toast }) {
+/** `onPlace({ name, at, of })` shows where the person is among the desktops; the name is missing until the Mac says it.
+    `onPlace(null)` puts that away. */
+export function createDesktops({ mac, toast, onPlace = () => {} }) {
   const button = document.querySelector('#desktops');
   const key = document.querySelector('#desktops-key');
   const maps = document.querySelector('#desktops-maps');
@@ -23,6 +25,8 @@ export function createDesktops({ mac, toast }) {
   const icons = new Map();
   let moving = false;
   let queued = 0;
+  /** Which desktop the Mac was on when it last said. */
+  let last = null;
 
   function say(text) {
     note.textContent = text;
@@ -116,24 +120,32 @@ export function createDesktops({ mac, toast }) {
     return [heading, box];
   }
 
+  function remember(list) {
+    const at = list.findIndex(space => space.on);
+    last = at < 0 ? null : { at, of: list.length };
+  }
+
   async function load() {
     try {
       const { list, ratio } = await mac.ask('spaces');
       if (!sheet.isOpen) return;
       maps.style.setProperty('--screen', String(ratio || 1.6));
-      maps.replaceChildren(...list.map(map));
-      windows.replaceChildren(...list.flatMap(rows));
+      remember(list);
+      showContent(maps, ...list.map(map));
+      showContent(windows, ...list.flatMap(rows));
       say('');
       maps.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
     } catch (error) {
+      if (!maps.childElementCount) windows.replaceChildren();
       say(error.message);
     }
   }
 
   function open() {
     if (button.hidden || sheet.isOpen) return;
+    onPlace(null); // the page says it better, and the message would cover its title
     sheet.open();
-    if (!maps.childElementCount) say('Asking your Mac…');
+    if (!maps.childElementCount) showWaiting(windows, 3);
     load();
   }
 
@@ -146,9 +158,13 @@ export function createDesktops({ mac, toast }) {
     }
     moving = true;
     navigator.vibrate?.(8);
+    // Show the move at once; the Mac's answer has the last word.
+    if (last && last.of > 1) onPlace({ at: Math.min(last.of - 1, Math.max(0, last.at + direction)), of: last.of });
     try {
       const { n, at, of } = await mac.ask('space', { step: direction });
-      toast(of > 1 ? `${n} · ${at + 1} of ${of}` : `${n} is the only one. Add more in Mission Control on your Mac.`);
+      last = { at, of };
+      if (of > 1) onPlace({ name: n, at, of });
+      else toast(`${n} is the only one. Add more in Mission Control on your Mac.`, 'info');
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -163,7 +179,11 @@ export function createDesktops({ mac, toast }) {
   document.querySelector('#desktops-close').addEventListener('click', sheet.close);
   mac.onChange(() => {
     button.hidden = key.hidden = !mac.can('spaces');
-    if (!button.hidden) return;
+    if (!button.hidden) {
+      mac.ask('spaces', { quiet: true }).then(({ list }) => remember(list), () => {});
+      return;
+    }
+    last = null;
     queued = 0;
     icons.clear();
     maps.replaceChildren();
@@ -171,5 +191,10 @@ export function createDesktops({ mac, toast }) {
     sheet.close();
   });
 
-  return { open, step, get available() { return !button.hidden; } };
+  return {
+    open, step,
+    get available() { return !button.hidden; },
+    /** True when there's surely nothing further that way (1 is right, -1 left). */
+    isEnd: direction => !!last && (direction > 0 ? last.at >= last.of - 1 : last.at <= 0)
+  };
 }

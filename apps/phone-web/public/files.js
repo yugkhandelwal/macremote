@@ -52,10 +52,11 @@ export function fileIcon(name) {
 /** Files the Mac can usually draw a small picture of. */
 const PREVIEWED = /\.(jpe?g|png|heic|gif|webp|tiff?|svg|psd|dng|mp4|mov|m4v|pdf|pages|numbers|key|docx?|xlsx?|pptx?)$/i;
 
-export function createFiles({ toast, onBack }) {
+export function createFiles({ toast }) {
   const button = document.querySelector('#files');
   const element = document.querySelector('#files-sheet');
-  const sheet = createSheet(element);
+  // From the left edge, a folder goes up one; the list of folders goes back to the menu.
+  const sheet = createSheet(element, { onEdge: () => !!place && (up(), true) });
   const path = document.querySelector('#files-path');
   const search = document.querySelector('#files-search');
   const filter = document.querySelector('#files-filter');
@@ -286,6 +287,7 @@ export function createFiles({ toast, onBack }) {
     const shown = place;
     upload.hidden = !place;
     back.setAttribute('aria-label', place ? 'Back' : 'Back to menu');
+    element.classList.toggle('deeper', !!place);
     title.textContent = place ? (place.path.at(-1) ?? place.folder.name) : 'Files';
     warning.hidden = !place?.folder.whole;
     showPath();
@@ -332,12 +334,8 @@ export function createFiles({ toast, onBack }) {
     }
   }
 
-  back.addEventListener('click', () => {
-    if (!place) {
-      sheet.close();
-      onBack();
-    } else show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
-  });
+  const up = () => show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
+  back.addEventListener('click', () => place ? up() : sheet.back());
 
   button.addEventListener('click', () => {
     sheet.open();

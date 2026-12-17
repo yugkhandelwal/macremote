@@ -17,9 +17,11 @@ import { createActions } from '/actions.js';
 import { createSound, tuned } from '/sound.js';
 import { createMacs } from '/macs.js';
 import { createSheet, icon } from '/sheet.js';
+import { createSpeed, createSpring, resist } from '/motion.js';
 
 const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const video = document.querySelector('#video');
+const stage = document.querySelector('#stage');
 const panel = document.querySelector('#panel');
 const status = document.querySelector('#status');
 const stateWord = document.querySelector('#state-word');
@@ -42,12 +44,12 @@ const toggleKeys = document.querySelector('#toggle-keys');
 const pairCodeLine = document.querySelector('#pair-code');
 const unlockButton = document.querySelector('#unlock');
 const mediaTiles = document.querySelector('#media');
-const files = createFiles({ toast: (...message) => toast(...message), onBack: () => backToMenu() });
+const files = createFiles({ toast: (...message) => toast(...message) });
 const screens = createScreens({ toast: (...message) => toast(...message) });
 const mac = createMac();
 createView({ mac });
 createActions({ mac, toast: (...message) => toast(...message) });
-const desktops = createDesktops({ mac, toast: (...message) => toast(...message) });
+const desktops = createDesktops({ mac, toast: (...message) => toast(...message), onPlace: place => showPlace(place) });
 const watching = createWatch({ mac, video, toast: (...message) => toast(...message) });
 const sound = createSound({
   mac, toast: (...message) => toast(...message),
@@ -123,6 +125,8 @@ const controls = createControls({
     if (way === 'up') desktops.open();
     else if (way !== 'down') desktops.step(way === 'left' ? 1 : -1);
   },
+  onLean: x => lean(x),
+  onKeys: () => setAllKeys(!allKeys),
   onPointer: trackpad => toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info'),
   onZoom: scale => { zoomReset.hidden = scale === 1; },
   onMode: (control, why, message) => {
@@ -159,18 +163,8 @@ function openMenu() {
 const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);
 document.querySelector('#menu-close').addEventListener('click', closeMenu);
-/** Back from a menu page to the menu. From the connect screen there's no menu, so the page just closes. */
-function backToMenu() {
-  if (panel.hidden) openMenu();
-}
-for (const back of document.querySelectorAll('[data-back]')) {
-  back.addEventListener('click', () => {
-    back.closest('section').querySelector('[id$="-close"]').click();
-    backToMenu();
-  });
-}
-// Every menu item closes the menu (each also has its own listener), except the switches and the sound and
-// brightness tiles, which stay so they can be tapped several times.
+// Every menu item closes the menu (each also has its own listener), except those that open a page over it, the
+// switches, and the sound and brightness tiles, which stay so they can be tapped several times.
 menu.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -178,7 +172,7 @@ menu.addEventListener('click', event => {
     controls.media(button.dataset.media);
     return;
   }
-  if (button.getAttribute('role') !== 'switch') closeMenu();
+  if (button.getAttribute('role') !== 'switch' && !button.querySelector('.chevron')) closeMenu();
 });
 
 // The key bar can be hidden for more room; the floating ••• button stays for the menu.
@@ -193,6 +187,64 @@ toggleKeys.addEventListener('click', () => {
   showKeys();
 });
 showKeys();
+
+// One row of keys by default, all of them with the arrow or a swipe up. People who knew the full bar start with it.
+const allKeysButton = document.querySelector('#all-keys');
+const BAR_SWIPE_PX = 22;
+const knewFullBar = !localStorage.getItem('bar') && localStorage.getItem('guide') === 'seen';
+let allKeys = knewFullBar || localStorage.getItem('bar') === 'all';
+
+function setAllKeys(all, { still = false } = {}) {
+  const before = toolbar.offsetHeight;
+  allKeys = all;
+  document.body.classList.toggle('all-keys', all);
+  allKeysButton.setAttribute('aria-expanded', String(all));
+  allKeysButton.setAttribute('aria-label', all ? 'Fewer keys' : 'All keys');
+  if (still) return;
+  localStorage.setItem('bar', all ? 'all' : 'few');
+  // The page takes its new shape at once; the bar and the picture then travel there from where they were.
+  const moved = toolbar.offsetHeight - before;
+  if (!moved || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const motion = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+  toolbar.animate({ transform: [`translateY(${moved}px)`, 'none'] }, motion);
+  stage.animate({ transform: [`translateY(${moved / 2}px)`, 'none'] }, motion);
+}
+setAllKeys(allKeys, { still: true });
+
+let barSwipe = null;
+toolbar.addEventListener('pointerdown', event => { barSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, done: false }; });
+toolbar.addEventListener('pointermove', event => {
+  if (barSwipe?.id !== event.pointerId || barSwipe.done || matchMedia('(orientation: landscape)').matches) return;
+  const y = event.clientY - barSwipe.y;
+  if (Math.abs(y) < BAR_SWIPE_PX || Math.abs(y) < Math.abs(event.clientX - barSwipe.x)) return;
+  barSwipe.done = true;
+  if (allKeys !== y < 0) setAllKeys(y < 0);
+});
+// A swipe that ends on a key doesn't press it.
+toolbar.addEventListener('click', event => {
+  if (barSwipe?.done) event.stopImmediatePropagation();
+  barSwipe = null;
+}, true);
+
+// MARK: Desktop swipes: the picture goes with the fingers at once, then the Mac brings in the next desktop.
+
+let leaning = 0;
+let leanSpeed = null;
+const leanBack = createSpring(() => leaning, x => {
+  leaning = x;
+  stage.style.translate = x ? `${x}px 0` : '';
+});
+
+/** `x` is how far the fingers have gone, or null once they've lifted. */
+function lean(x) {
+  if (x === null) return void (leaning && leanBack.to(0, leanSpeed?.at() ?? 0));
+  if (!desktops.available) return;
+  if (!leaning || leanBack.moving) leanSpeed = createSpeed();
+  leanBack.stop();
+  leaning = resist(x, stage.clientWidth * (desktops.isEnd(x < 0 ? 1 : -1) ? 0.06 : 0.3));
+  leanSpeed.add(leaning);
+  stage.style.translate = `${leaning}px 0`;
+}
 
 // The phone keyboard covers the bottom of the screen without resizing the page; lift the key bar above it.
 if (window.visualViewport) {
@@ -230,15 +282,36 @@ const TOAST_ICONS = { done: 'check', error: 'warning', info: 'info' };
 function toast(message, kind = 'done') {
   const text = document.createElement('span');
   text.textContent = message;
+  toastLine.replaceChildren(icon(TOAST_ICONS[kind]), text);
+  showToast(kind);
+}
+
+function showToast(kind) {
   toastLine.dataset.kind = kind;
   toastLine.classList.remove('leaving');
-  toastLine.replaceChildren(icon(TOAST_ICONS[kind]), text);
   toastLine.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastLine.classList.add('leaving');
     toastTimer = setTimeout(() => { toastLine.hidden = true; }, 200);
   }, kind === 'error' ? 4000 : 2500);
+}
+
+/** Where the person is among the Mac's desktops: a dot for each, the current one long, and its name once it's known. */
+function showPlace(place) {
+  let dots = toastLine.querySelector('.dots');
+  if (!place) return void (toastLine.hidden ||= !!dots);
+  const { name = '', at, of } = place;
+  if (toastLine.hidden || dots?.childElementCount !== of) {
+    dots = document.createElement('span');
+    dots.className = 'dots';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(...Array.from({ length: of }, () => document.createElement('i')));
+    toastLine.replaceChildren(dots, document.createElement('span'));
+  }
+  [...dots.children].forEach((dot, index) => dot.classList.toggle('here', index === at));
+  if (name) toastLine.lastElementChild.textContent = name;
+  showToast('place');
 }
 
 // The top bar fades while unused so it covers less of the Mac's screen.
@@ -413,8 +486,28 @@ function releasePicture() {
   if (!resuming) return;
   resuming = false;
   document.body.classList.remove('resuming');
-  held.hidden = resumingLine.hidden = true;
-  held.width = held.height = 0; // gives back the memory
+  resumingLine.hidden = true;
+  const put = () => {
+    if (resuming) return;
+    held.hidden = true;
+    held.width = held.height = 0; // gives back the memory
+  };
+  // The dimmed picture clears into the live one.
+  if (panel.hidden && held.animate) held.animate({ opacity: [1, 0] }, { duration: 220, easing: 'ease-out' }).finished.then(put, put);
+  else put();
+}
+
+/** The drawn Mac's screen grows into the place of the real picture. */
+function growInto() {
+  const drawn = document.querySelector('#art .screen').getBoundingClientRect();
+  const real = video.getBoundingClientRect();
+  if (!drawn.width || !video.videoWidth) return;
+  const scale = Math.min(real.width / video.videoWidth, real.height / video.videoHeight) * video.videoWidth / drawn.width;
+  const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
+  const [x, y] = middle(drawn);
+  const [toX, toY] = middle(real);
+  panel.style.transformOrigin = `${x}px ${y + panel.scrollTop}px`;
+  panel.style.setProperty('--into', `translate(${toX - x}px, ${toY - y}px) scale(${scale})`);
 }
 
 let leaving = null;
@@ -425,13 +518,18 @@ function reveal() {
   if (panel.hidden || leaving) return;
   topbar.hidden = false;
   wakeTopbar();
+  growInto();
   panel.classList.add('leaving');
   leaving = setTimeout(() => {
     leaving = null;
     panel.hidden = true;
     panel.classList.remove('leaving');
     if (!viewOnly && controls.enabled && localStorage.getItem('guide') !== 'seen') guide.open();
-  }, 320);
+    else if (knewFullBar && !localStorage.getItem('bar') && controls.enabled) {
+      localStorage.setItem('bar', 'all');
+      toast('Swipe the keys down for a bigger picture', 'info');
+    }
+  }, 440);
 }
 
 /** The status words shared with the Mac app (apps/mac-agent/DESIGN.md), always shown with a symbol. */

@@ -1,7 +1,7 @@
 // Screen picker: choose which display, or which single app window, the Mac shows on this phone.
 // Uses the input channel: `sources` lists what can be shown, `source {id}` switches to it.
 
-import { createSheet, icon } from './sheet.js';
+import { createSheet, icon, showContent, showWaiting } from './sheet.js';
 
 export function createScreens({ toast }) {
   const button = document.querySelector('#screens');
@@ -17,7 +17,7 @@ export function createScreens({ toast }) {
   }
 
   function group(title, items, current) {
-    if (!items.length) return;
+    if (!items.length) return [];
     const heading = document.createElement('h3');
     heading.textContent = title;
     const box = document.createElement('ul');
@@ -47,7 +47,7 @@ export function createScreens({ toast }) {
       row.append(choice);
       box.append(row);
     }
-    list.append(heading, box);
+    return [heading, box];
   }
 
   /** Takes the spinner off a row. */
@@ -58,9 +58,8 @@ export function createScreens({ toast }) {
 
   function open() {
     sheet.open();
-    list.replaceChildren();
-    note.textContent = 'Asking your Mac…';
-    note.hidden = false;
+    showWaiting(list, 3);
+    note.hidden = true;
     send({ t: 'sources' });
   }
 
@@ -80,14 +79,15 @@ export function createScreens({ toast }) {
     /** Handles `sources` and `source` replies from the Mac. Returns true when the message was one of them. */
     handle(message) {
       if (message.t === 'sources') {
-        list.replaceChildren();
         if (message.error) {
+          list.replaceChildren();
           note.textContent = message.error;
+          note.hidden = false;
           return true;
         }
         note.hidden = true;
-        group('Displays', message.list.filter(item => item.kind === 'display'), message.current);
-        group('Windows', message.list.filter(item => item.kind === 'window'), message.current);
+        showContent(list, ...group('Displays', message.list.filter(item => item.kind === 'display'), message.current),
+          ...group('Windows', message.list.filter(item => item.kind === 'window'), message.current));
         if (!message.list.some(item => item.kind === 'window')) {
           note.textContent = 'No other app windows are open on your Mac.';
           note.hidden = false;

@@ -1,7 +1,7 @@
 // Phone View: the controls of the window in front on the Mac, drawn at this phone's size.
 // The Mac reads them through Accessibility (PhoneView.swift) and does what's tapped here.
 
-import { createSheet, icon } from './sheet.js';
+import { createSheet, icon, showContent, showWaiting } from './sheet.js';
 
 const REFRESH_MS = 1500;
 const SETTLE_MS = 350; // Most apps have redrawn this long after a press.
@@ -211,7 +211,7 @@ export function createView({ mac }) {
     const items = words ? all.filter(item => item.k !== 'section' && `${item.n} ${item.v ?? ''}`.toLocaleLowerCase().includes(words)) : all;
     const headings = all.filter(item => item.k === 'section' && item.n).length > 1;
     if (shown.length) say(words && !items.length ? `Nothing matches “${filter.value.trim()}”.` : '');
-    box.replaceChildren(...arrange(items).flatMap(({ kind, items }) => {
+    showContent(box, ...arrange(items).flatMap(({ kind, items }) => {
       const [first] = items;
       if (kind === 'section') return headings && first.n ? [element('h3', first.n)] : [];
       if (kind === 'heading') return [element('h4', first.n)];
@@ -246,9 +246,9 @@ export function createView({ mac }) {
   button.addEventListener('click', () => {
     title.textContent = 'Phone View';
     app.textContent = 'The window in front on your Mac';
-    box.replaceChildren();
+    showWaiting(box, 6);
     partsBar.hidden = search.hidden = true;
-    say('Reading the window…');
+    say('');
     sheet.open();
     read();
   });
