@@ -33,6 +33,7 @@ Run the Xcode build with `MACREMOTE_SHARE_TEST=1`. It uses its own settings and 
 - [ ] **Privacy Curtain:** the Mac's displays go black, the phone still sees the real screen and no curtain, and disconnecting locks the Mac. Try it with two displays.
 - [ ] **Tell Me When:** start a watch, close the phone app, change that part of the screen, and check that the notification arrives.
 - [ ] **Open & Run:** open an app, run a Shortcut, lock the Mac.
+- [ ] **Desktops & Windows:** with two desktops and a full-screen app, swipe both ways with three fingers, jump from the first to the last, and bring up a window from another desktop.
 - [ ] **Mac Sound:** play music, with the phone's silent switch on and off, and after a phone call.
 - [ ] Switch to mobile data during a large download and a large upload. Both finish.
 - [ ] Update from the previous version in **Settings**. Permissions and pairings stay.

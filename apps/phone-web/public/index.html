@@ -21,6 +21,7 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="12" rx="2.5"/><path d="M15.5 5.5A2.5 2.5 0 0 0 13 3.5H7A2.5 2.5 0 0 0 4.5 6v7A2.5 2.5 0 0 0 6 15.3"/></symbol>
     <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.5 5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-10A2.5 2.5 0 0 0 17 5h-1.5"/><rect x="8.5" y="3" width="7" height="4" rx="1.5"/><path d="M12 10.5v5.5m-2.5-2.5L12 16l2.5-2.5"/></symbol>
     <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/></symbol>
+    <symbol id="i-desktops" viewBox="0 0 24 24"><rect x="7" y="5.5" width="10" height="13" rx="2"/><path d="M3.500 8v8M20.500 8v8"/></symbol>
     <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6 6.8h.01M8.5 6.8h.01"/></symbol>
     <symbol id="i-phone-view" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9 7.5h6M9 11h6M9 14.5h3.5"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1L19 9M19 4.5V9h-4.5"/></symbol>
@@ -65,6 +66,7 @@
       <button data-mod="shift" aria-pressed="false" aria-label="Shift">⇧</button>
       <button data-mod="opt" aria-pressed="false" aria-label="Option">⌥</button>
       <button data-mod="ctrl" aria-pressed="false" aria-label="Control">⌃</button>
+      <button id="desktops-key" aria-label="Desktops and windows" hidden><svg class="icon"><use href="#i-desktops"/></svg></button>
       <button data-key="Backspace" class="wide" aria-label="Delete" data-repeat>⌫</button>
       <button data-key="Enter" class="wide" aria-label="Return">⏎</button>
       <button data-key="ArrowLeft" data-repeat aria-label="Left arrow">←</button>
@@ -160,11 +162,11 @@
     </div>
     <div class="menu-group">
       <button id="screens" hidden><svg class="icon"><use href="#i-display"/></svg><span class="name">Screen &amp; Picture</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
+      <button id="desktops" hidden><svg class="icon"><use href="#i-desktops"/></svg><span class="name">Desktops &amp; Windows</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
       <button id="view" hidden><svg class="icon"><use href="#i-phone-view"/></svg><span class="name">Phone View</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
       <button id="files" hidden><svg class="icon"><use href="#i-folder"/></svg><span class="name">Files</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
       <button id="watch" hidden><svg class="icon"><use href="#i-bell"/></svg><span class="name">Tell Me When</span><span class="state" id="watch-state" hidden>On</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
       <button id="actions" hidden><svg class="icon"><use href="#i-bolt"/></svg><span class="name">Open &amp; Run</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="gestures" hidden><svg class="icon"><use href="#i-hand"/></svg><span class="name">Gestures</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
     </div>
     <div class="menu-group">
       <button id="toggle-keys" role="switch" aria-checked="true" hidden><svg class="icon"><use href="#i-keys"/></svg><span class="name">Key bar</span><span class="switch" aria-hidden="true"></span></button>
@@ -180,6 +182,7 @@
   </section>
   <section id="screens-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Choose what your Mac shows" hidden>
     <header data-drag>
+      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Screen &amp; Picture</h2>
       <button id="screens-close">Done</button>
     </header>
@@ -194,14 +197,18 @@
   </section>
   <section id="view-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Phone View" hidden>
     <header data-drag>
+      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
       <div class="who"><h2 id="view-title">Phone View</h2><p id="view-app">The window in front on your Mac</p></div>
       <button id="view-close" class="primary">Done</button>
     </header>
     <p id="view-note" class="note" role="status" hidden></p>
+    <div id="view-parts" class="segments" role="group" aria-label="Part of the window" hidden></div>
+    <label class="search" id="view-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="view-filter" type="search" placeholder="Find in this window" aria-label="Find in this window" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
     <div id="view-items"></div>
   </section>
   <section id="macs-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Your Macs" hidden>
     <header data-drag>
+      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Your Macs</h2>
       <button id="macs-close" class="primary">Done</button>
     </header>
@@ -210,6 +217,7 @@
   </section>
   <section id="actions-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Open and run" hidden>
     <header data-drag>
+      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Open &amp; Run</h2>
       <button id="actions-close" class="primary">Done</button>
     </header>
@@ -217,21 +225,45 @@
     <p id="actions-note" class="note" role="status" hidden></p>
     <div id="actions-list"></div>
   </section>
-  <section id="watcher" role="dialog" aria-modal="true" aria-label="Choose what to watch" hidden>
-    <div id="watch-area" aria-hidden="true"></div>
-    <div id="watch-panel">
+  <section id="watch-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Tell Me When" hidden>
+    <header data-drag>
+      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Tell Me When</h2>
-      <p id="watch-help">Drag over the part of the picture to watch.</p>
+      <button id="watch-close">Done</button>
+    </header>
+    <div id="watch-stage">
+      <div id="watch-shot">
+        <canvas id="watch-picture" aria-hidden="true"></canvas>
+        <i class="dim top"></i><i class="dim bottom"></i><i class="dim left"></i><i class="dim right"></i>
+        <div id="watch-area" role="group" tabindex="0">
+          <b data-grip="nw"></b><b data-grip="ne"></b><b data-grip="sw"></b><b data-grip="se"></b>
+        </div>
+      </div>
+    </div>
+    <div id="watch-panel">
+      <div class="watch-what"><p id="watch-help">Drag over the part to watch. Move it, or pull a corner to fit.</p><button id="watch-whole" disabled>Whole picture</button></div>
       <div id="watch-goal" class="segments" role="group" aria-label="Tell me when">
         <button data-goal="change" aria-pressed="true">It changes</button>
         <button data-goal="still" aria-pressed="false">It stops changing</button>
       </div>
-      <div class="pair-actions"><button id="watch-cancel">Cancel</button><button id="watch-start" class="primary">Start Watching</button></div>
+      <p id="watch-note" role="alert" hidden></p>
+      <button id="watch-start">Start Watching</button>
     </div>
+  </section>
+  <section id="desktops-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Desktops and windows" hidden>
+    <header data-drag>
+      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Desktops &amp; Windows</h2>
+      <button id="desktops-close" class="primary">Done</button>
+    </header>
+    <p id="desktops-note" class="note" role="status" hidden></p>
+    <ul id="desktops-maps" aria-label="Desktops and full-screen apps"></ul>
+    <p class="note">Or swipe left or right on the picture with three fingers.</p>
+    <div id="desktops-windows"></div>
   </section>
   <section id="files-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Files on your Mac" hidden>
     <header data-drag>
-      <button id="files-back" class="round" aria-label="Back" hidden><svg class="icon"><use href="#i-back"/></svg></button>
+      <button id="files-back" class="round" aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2 id="files-title">Files</h2>
       <button id="files-upload" hidden>Upload</button>
       <button id="files-close">Done</button>
@@ -254,6 +286,7 @@
       <li><span class="fingers one" aria-hidden="true"></span><span class="name">Tap</span><span class="detail">Click</span></li>
       <li><span class="fingers two" aria-hidden="true"></span><span class="name">Tap with two fingers</span><span class="detail">Right-click</span></li>
       <li><span class="fingers two move" aria-hidden="true"></span><span class="name">Slide two fingers</span><span class="detail">Scroll</span></li>
+      <li><span class="fingers three side" aria-hidden="true"><i></i></span><span class="name">Swipe three fingers</span><span class="detail">Sideways: next desktop or full-screen app. Up: see them all</span></li>
       <li><span class="fingers one hold" aria-hidden="true"></span><span class="name">Hold, then slide</span><span class="detail">Drag or select</span></li>
       <li><span class="fingers two pinch" aria-hidden="true"></span><span class="name">Pinch</span><span class="detail">Zoom the picture on this phone</span></li>
     </ul>

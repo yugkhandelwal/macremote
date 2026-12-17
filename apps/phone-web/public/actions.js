@@ -14,6 +14,42 @@ export function createActions({ mac, toast }) {
   const lock = document.querySelector('#lock-mac');
   const sheet = createSheet(document.querySelector('#actions-sheet'));
   let items = [];
+  /** Each app's own icon, fetched from the Mac when its row comes into view. */
+  const icons = new Map();
+  let queue = [];
+  let fetching = 0;
+  const seeing = new IntersectionObserver(seen => {
+    for (const { target, isIntersecting } of seen) {
+      if (isIntersecting) queue.push(target);
+      else queue = queue.filter(row => row !== target);
+    }
+    fetchIcons();
+  }, { rootMargin: '200px' });
+
+  function showIcon(row) {
+    const image = document.createElement('img');
+    image.className = 'app-icon';
+    image.alt = '';
+    image.src = `data:image/png;base64,${icons.get(row.app)}`;
+    row.querySelector('.icon')?.replaceWith(image);
+  }
+
+  async function fetchIcons() {
+    while (fetching < 4 && queue.length) {
+      const row = queue.shift();
+      seeing.unobserve(row);
+      if (!row.isConnected) continue;
+      fetching++;
+      mac.ask('icon', { item: row.app, quiet: true }).then(({ png }) => {
+        icons.set(row.app, png);
+        showIcon(row);
+      }, () => {}).finally(() => {
+        fetching--;
+        fetchIcons();
+      });
+    }
+  }
+
   /** What was used last on this phone, newest first. */
   let recent = [];
   try { recent = JSON.parse(localStorage.getItem('recent-actions')) ?? []; } catch {}
@@ -59,6 +95,11 @@ export function createActions({ mac, toast }) {
         detail.textContent = 'Open now';
         control.append(detail);
       }
+      if (item.kind === 'app') {
+        control.app = item.id;
+        if (icons.has(item.id)) showIcon(control);
+        else if (mac.can('icons')) seeing.observe(control);
+      }
       control.addEventListener('click', () => run(item, control));
       line.append(control);
       return line;
@@ -71,6 +112,8 @@ export function createActions({ mac, toast }) {
     const matching = words ? items.filter(item => item.n.toLocaleLowerCase().includes(words)) : items;
     const used = words ? [] : recent.flatMap(id => matching.filter(item => item.id === id));
     const rest = matching.filter(item => !used.includes(item));
+    seeing.disconnect();
+    queue = [];
     list.replaceChildren(
       ...group('Used lately', used), ...group('Shortcuts', rest.filter(item => item.kind === 'shortcut')),
       ...group('Open apps', rest.filter(item => item.run)), ...group('Apps', rest.filter(item => item.kind === 'app' && !item.run))
@@ -133,6 +176,7 @@ export function createActions({ mac, toast }) {
     curtain.hidden = !mac.can('curtain');
     if (button.hidden) {
       items = [];
+      icons.clear();
       sheet.close();
     }
     if (!curtain.hidden) mac.ask('curtain', { quiet: true }).then(showCurtain, () => {});

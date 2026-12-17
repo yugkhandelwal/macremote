@@ -65,7 +65,13 @@ Steps 3 to 5:
 | 2.5 Files | Blank while loading; no file types; no search; a browser pop-up asks about replacing | Breadcrumb under the title, type icons, a filter for long folders, placeholder rows, an in-app question | Folders push in from the right and pop back; rows press | Rows added in batches as you scroll | 4,500 files scroll smoothly and can be filtered |
 | 2.6 Screen & Picture | Its own look; blank while asking | Same sheet, icons for displays and windows, tick on the current one | Choosing shows progress on that row | `screens.js` | Never an empty sheet |
 | 2.7 Toasts | Same look for success and failure; cut off abruptly | Icon plus text under the top edge | Drops in, lifts out; a new message replaces the old | `toast(message, kind)` | Failure is recognisable without colour |
-| 2.8 Gestures | Nothing teaches tap, two-finger tap, hold or pinch | A one-time sheet on the first control session, and Gestures in the menu | Standard sheet | `#guide` | Shown once; can be reopened |
+| 2.8 Gestures | Nothing teaches tap, two-finger tap, hold or pinch | A one-time sheet on the first control session | Standard sheet | `#guide` | Shown once |
+
+### Added in 0.9.1
+
+- **Mac Sound** is a compressed WebRTC track instead of plain samples: about 200 kbit/s instead of 1.5 Mbit/s. Measured through a pretend bad network with a test tone: 0.2% or less filled in at 5% packet loss, and at 1.2 Mbit/s. Not yet measured on a real mobile network.
+- **Desktops & Windows:** desktops and full-screen apps as maps, and three-finger swipes. Reading them is checked on a real Mac; switching was tested with a pretend Mac only.
+- **Tell Me When** is a page of its own with a copy of the picture; the part can be moved and resized.
 
 ### Mac
 

@@ -1,7 +1,7 @@
 // Phone View: the controls of the window in front on the Mac, drawn at this phone's size.
 // The Mac reads them through Accessibility (PhoneView.swift) and does what's tapped here.
 
-import { createSheet } from './sheet.js';
+import { createSheet, icon } from './sheet.js';
 
 const REFRESH_MS = 1500;
 const SETTLE_MS = 350; // Most apps have redrawn this long after a press.
@@ -19,12 +19,39 @@ export function arrange(items) {
   return blocks;
 }
 
+/** Sorts a window's items into the parts shown one at a time: what it's about, its sidebar and its toolbar. */
+export function split(items) {
+  const parts = { content: [], sidebar: [], toolbar: [] };
+  let part = 'content';
+  for (const item of items) {
+    if (item.k === 'section') part = Object.hasOwn(parts, item.r) ? item.r : 'content';
+    // A toolbar's greyed-out buttons do nothing; leave them out.
+    if (part === 'toolbar' && item.off) continue;
+    parts[part].push(item);
+  }
+  for (const [name, list] of Object.entries(parts)) if (list.every(item => item.k === 'section')) delete parts[name];
+  return parts;
+}
+
+const PART_NAMES = { content: 'Content', sidebar: 'Sidebar', toolbar: 'Toolbar' };
+const SEARCH_FROM = 20;
+/** A run of buttons longer than this is folded to its first few. */
+const FOLD_FROM = 8;
+const FOLD_TO = 6;
+
 export function createView({ mac }) {
   const button = document.querySelector('#view');
   const title = document.querySelector('#view-title');
   const app = document.querySelector('#view-app');
   const note = document.querySelector('#view-note');
   const box = document.querySelector('#view-items');
+  const partsBar = document.querySelector('#view-parts');
+  const search = document.querySelector('#view-search');
+  const filter = document.querySelector('#view-filter');
+  let shown = [];
+  let part = 'content';
+  /** Folded runs that were opened, by their first item. */
+  const unfolded = new Set();
   let generation = null;
   let timer = null;
   let reading = false;
@@ -54,6 +81,7 @@ export function createView({ mac }) {
     } catch (error) {
       generation = null;
       box.replaceChildren();
+      partsBar.hidden = search.hidden = true;
       say(error.message);
     } finally {
       reading = false;
@@ -93,18 +121,22 @@ export function createView({ mac }) {
 
   function row(item) {
     const line = document.createElement('li');
-    const control = element('button', '', 'entry');
+    const isKey = !['row', 'toggle'].includes(item.k);
+    const control = element('button', '', isKey ? 'entry press' : 'entry');
     // A row is named by its first piece of text; the rest are details such as a date or size.
     const [name, ...details] = item.k === 'row' ? item.n.split(' · ') : [item.n];
     control.append(element('span', name, 'name'));
+    if (item.v) details.push(item.v);
     if (details.length) control.append(element('span', details.join(' · '), 'detail'));
+    if (item.k === 'menu' || item.k === 'link') control.append(icon('chevron'));
+    if (item.k === 'link') control.setAttribute('role', 'link');
     if (item.k === 'toggle') {
       control.setAttribute('role', 'switch');
       control.setAttribute('aria-checked', String(!!item.on));
       const knob = element('span', '', 'switch');
       knob.setAttribute('aria-hidden', 'true');
       control.append(knob);
-    } else {
+    } else if (item.k === 'row' || item.k === 'choice') {
       control.setAttribute('aria-pressed', String(!!item.on));
     }
     control.disabled = !!item.off;
@@ -129,6 +161,71 @@ export function createView({ mac }) {
     return label;
   }
 
+  /** Up to three short buttons sit side by side; more than that read better as a list. */
+  function buttons(items) {
+    if (items.length <= 3 && items.reduce((sum, item) => sum + item.n.length + (item.v?.length ?? 0), 0) <= 30) {
+      const line = element('div', '', 'keys-row');
+      line.append(...items.map(key));
+      return line;
+    }
+    const card = element('ul', '', 'choices plain');
+    const fold = `${part}:${items[0].n}`;
+    const folded = items.length > FOLD_FROM && !unfolded.has(fold) && !filter.value.trim();
+    card.append(...(folded ? items.slice(0, FOLD_TO) : items).map(row));
+    if (folded) {
+      const line = document.createElement('li');
+      const more = element('button', '', 'entry more');
+      more.append(element('span', `Show ${items.length - FOLD_TO} More`, 'name'));
+      more.addEventListener('click', () => {
+        unfolded.add(fold);
+        render();
+      });
+      line.append(more);
+      card.append(line);
+    }
+    return card;
+  }
+
+  /** Draws the chosen part of the window. */
+  function render() {
+    const parts = split(shown);
+    const names = Object.keys(parts);
+    const now = names.includes(part) ? part : names[0];
+    partsBar.hidden = names.length < 2;
+    partsBar.style.gridTemplateColumns = `repeat(${names.length}, 1fr)`;
+    partsBar.replaceChildren(...names.map(name => {
+      const tab = element('button', PART_NAMES[name]);
+      tab.setAttribute('aria-pressed', String(name === now));
+      tab.addEventListener('click', () => {
+        part = name;
+        filter.value = '';
+        render();
+        sheet.element.scrollTop = 0;
+      });
+      return tab;
+    }));
+    const all = parts[now] ?? [];
+    search.hidden = all.length < SEARCH_FROM;
+    if (search.hidden) filter.value = '';
+    const words = filter.value.trim().toLocaleLowerCase();
+    const items = words ? all.filter(item => item.k !== 'section' && `${item.n} ${item.v ?? ''}`.toLocaleLowerCase().includes(words)) : all;
+    const headings = all.filter(item => item.k === 'section' && item.n).length > 1;
+    if (shown.length) say(words && !items.length ? `Nothing matches “${filter.value.trim()}”.` : '');
+    box.replaceChildren(...arrange(items).flatMap(({ kind, items }) => {
+      const [first] = items;
+      if (kind === 'section') return headings && first.n ? [element('h3', first.n)] : [];
+      if (kind === 'heading') return [element('h4', first.n)];
+      if (kind === 'text') return [element('p', first.n)];
+      if (kind === 'field' || kind === 'secret') return [field(first)];
+      if (kind === 'keys') return [buttons(items)];
+      const card = element('ul', '', 'choices plain');
+      card.append(...items.map(row));
+      return [card];
+    }));
+  }
+  filter.addEventListener('input', render);
+  filter.addEventListener('keydown', event => { if (event.key === 'Enter') filter.blur(); });
+
   function draw(view) {
     const moved = view.app !== app.textContent || (view.title || view.app) !== title.textContent;
     generation = view.g;
@@ -136,16 +233,13 @@ export function createView({ mac }) {
     app.textContent = view.app;
     say(view.items.length ? '' : 'This window doesn’t describe its controls. Use the picture instead.');
     const scroll = sheet.element.scrollTop;
-    box.replaceChildren(...arrange(view.items).map(({ kind, items }) => {
-      const [first] = items;
-      if (kind === 'section') return element('h3', first.n);
-      if (kind === 'heading') return element('h4', first.n);
-      if (kind === 'text') return element('p', first.n);
-      if (kind === 'field' || kind === 'secret') return field(first);
-      const group = element(kind === 'card' ? 'ul' : 'div', '', kind === 'card' ? 'choices plain' : 'keys-row');
-      group.append(...items.map(kind === 'card' ? row : key));
-      return group;
-    }));
+    if (moved) {
+      part = 'content';
+      filter.value = '';
+      unfolded.clear();
+    }
+    shown = view.items;
+    render();
     sheet.element.scrollTop = moved ? 0 : scroll;
   }
 
@@ -153,6 +247,7 @@ export function createView({ mac }) {
     title.textContent = 'Phone View';
     app.textContent = 'The window in front on your Mac';
     box.replaceChildren();
+    partsBar.hidden = search.hidden = true;
     say('Reading the window…');
     sheet.open();
     read();

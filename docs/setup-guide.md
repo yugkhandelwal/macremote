@@ -60,7 +60,8 @@ Your iPhone now connects to the Mac whenever you open the app and the Mac is rea
     - **Files** opens folders you've shared. If the connection drops during a transfer, it continues when the phone is back, for up to 10 minutes.
     - **Tell Me When** watches part of the screen. Drag over it, choose **It changes** or **It stops changing**, and tap **Start Watching**. Allow notifications when asked, and you can close the app. On an iPhone, notifications need the Home Screen app. The Mac's menu bar shows that it's watching, with a way to stop.
     - **Open & Run** opens an app or runs a Shortcut.
-    - **Mac Sound** plays the Mac's sound on the phone. It uses up to about 700 MB an hour, or half that with the Fast picture.
+    - **Mac Sound** plays the Mac's sound on the phone. It uses about 90 MB an hour.
+    - **Desktops & Windows** shows your desktops and full-screen apps as small maps. Tap one to go there, or tap a window to bring it up. Three fingers on the picture do it too: swipe left or right to move one along, up to see them all.
     - **Privacy Curtain** covers the Mac's displays. When you disconnect, the Mac locks first, so you may need to be there to unlock it.
     - **Switch Mac** lists the Macs this phone is paired with, and pairs another. All of them need the same relay address.
     - **Lock Mac** locks the Mac at once.

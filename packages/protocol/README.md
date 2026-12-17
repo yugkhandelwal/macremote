@@ -22,7 +22,7 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 
 | From | Message | Meaning |
 | --- | --- | --- |
-| Mac → phone | `mode {control, why?, pointer?, can?, name?}` | Whether the phone may control the Mac; sent on open and whenever it changes. `why: "accessibility"` means control waits for the Mac's Accessibility permission. `pointer: true` means the Mac can leave the pointer out of the picture (see below). `can` lists what `ask` may be used for: `view`, `watch`, `curtain`, `actions`, `sound`. `name` is the Mac's name. |
+| Mac → phone | `mode {control, why?, pointer?, can?, name?}` | Whether the phone may control the Mac; sent on open and whenever it changes. `why: "accessibility"` means control waits for the Mac's Accessibility permission. `pointer: true` means the Mac can leave the pointer out of the picture (see below). `can` lists what `ask` may be used for: `view`, `watch`, `curtain`, `actions`, `icons`, `sound`. `name` is the Mac's name. |
 | Phone → Mac | `quality {v: "sharp" or "fast"}` | Full Retina pixels, or a quarter as many for less delay. Allowed when viewing only. |
 | Phone → Mac | `clip-get {id, copy}` | Copy tap: ask for the Mac clipboard's text. With `copy`, the Mac first presses ⌘C and waits up to a second for the clipboard to change, so one tap copies the current selection. Control-mode phones only. |
 | Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
@@ -46,12 +46,22 @@ The phone sends `ask {id, q, …}` and the Mac replies once with `answer {id, �
 | `watch-state`, `watch-stop` | | `{watching, goal?, since?}` |
 | `curtain` | `on?` | `{on}`; without `on`, only reports |
 | `actions` | | `{apps: [{id, n, run?}], shortcuts: [{id, n}]}` |
+| `icon` | `item`, an app's `id` from the latest `actions`, or a window's `p` from `spaces` | `{png}`, base64, 96 pixels square |
 | `open`, `shortcut` | `item`, an `id` from the latest `actions` | `{name, finished?}` |
 | `lock` | | `{}` once the Mac is locked |
+| `sound` | `on` | `{}`. Starts or stops the sound track; see below |
+| `spaces` | | `{list: [{id, n, full, on, w}], ratio}`: the shown display's desktops and full-screen apps (`full`) in order; `on` is the one showing. `w` lists up to 12 windows, front first: `{id, n, a, p?, r}` with the title, the app, its path for `icon`, and `r`, `[x, y, width, height]` as parts of the display |
+| `space` | `item`, an `id` from `spaces`; or `w`, a window's `id`; or `step`, −1 or 1 | `{}` once macOS has switched; for `step`, `{n, at, of}`: where that leaves the Mac. If a single window was showing, the picture goes back to the display first |
 
 When a watch ends, the Mac sends `watched {title, body}` to its phone if it's connected, and a Web Push message (RFC 8291) if `push` was given. It sends only to the push services of Apple, Google and Mozilla.
 
-### Sound channel
+### Sound
+
+A page that can take it says `sound: "track"` in its `hello`. The offer then has a send-only audio track (Opus, 48 kHz stereo), in a stream of its own so the picture never waits for it. It carries nothing until the phone asks `sound {on: true}`. The phone's answer asks for stereo, 96 kbit/s and, where the browser has it, a copy of each packet inside the next (RED), so a lost packet is rarely heard.
+
+### Sound channel (before 0.9.1)
+
+Pages and Macs from before the track use this instead.
 
 While Mac Sound is on, the phone opens a data channel named `sound`, unordered and without retransmission. Each message from the Mac is a packet number (4 bytes, big-endian) and 5 ms of 48 kHz sound: 240 frames of 16-bit little-endian samples, stereo, or mono while the picture is Fast. Silent packets aren't sent, but they are counted.
 

@@ -12,8 +12,9 @@ import { createAutoQuality } from '/quality.js';
 import { createMac } from '/mac.js';
 import { createView } from '/view.js';
 import { createWatch } from '/watch.js';
+import { createDesktops } from '/desktops.js';
 import { createActions } from '/actions.js';
-import { createSound } from '/sound.js';
+import { createSound, tuned } from '/sound.js';
 import { createMacs } from '/macs.js';
 import { createSheet, icon } from '/sheet.js';
 
@@ -36,19 +37,19 @@ const menuDetail = document.querySelector('#menu-detail');
 const held = document.querySelector('#held');
 const resumingLine = document.querySelector('#resuming');
 const clipboardButtons = document.querySelector('#clipboard');
-const gesturesButton = document.querySelector('#gestures');
 const toolbar = document.querySelector('#toolbar');
 const toggleKeys = document.querySelector('#toggle-keys');
 const pairCodeLine = document.querySelector('#pair-code');
 const unlockButton = document.querySelector('#unlock');
 const mediaTiles = document.querySelector('#media');
-const files = createFiles({ toast: (...message) => toast(...message) });
+const files = createFiles({ toast: (...message) => toast(...message), onBack: () => backToMenu() });
 const screens = createScreens({ toast: (...message) => toast(...message) });
 const mac = createMac();
 createView({ mac });
 createActions({ mac, toast: (...message) => toast(...message) });
+const desktops = createDesktops({ mac, toast: (...message) => toast(...message) });
 const watching = createWatch({ mac, video, toast: (...message) => toast(...message) });
-createSound({
+const sound = createSound({
   mac, toast: (...message) => toast(...message),
   openChannel: () => peer?.createDataChannel('sound', { ordered: false, maxRetransmits: 0 }) ?? null
 });
@@ -117,6 +118,11 @@ const controls = createControls({
   modeButton: document.querySelector('#mode'),
   ripples: document.querySelector('#ripples'),
   onMenu: () => openMenu(),
+  // Three fingers, as on a Mac's trackpad: the desktop on the right comes in as the fingers go left.
+  onSwipe: way => {
+    if (way === 'up') desktops.open();
+    else if (way !== 'down') desktops.step(way === 'left' ? 1 : -1);
+  },
   onPointer: trackpad => toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info'),
   onZoom: scale => { zoomReset.hidden = scale === 1; },
   onMode: (control, why, message) => {
@@ -135,12 +141,11 @@ zoomReset.addEventListener('click', () => controls.resetZoom());
 const menuSheet = createSheet(document.querySelector('#menu'), { backdrop: document.querySelector('#menu-backdrop') });
 const menu = menuSheet.element;
 const guide = createSheet(document.querySelector('#guide'), { onClosed: () => localStorage.setItem('guide', 'seen') });
-gesturesButton.addEventListener('click', guide.open);
 document.querySelector('#guide-close').addEventListener('click', guide.close);
 
 /** Shows only the menu items that work right now. */
 function offerControl(control) {
-  clipboardButtons.hidden = toggleKeys.hidden = mediaTiles.hidden = gesturesButton.hidden = !control;
+  clipboardButtons.hidden = toggleKeys.hidden = mediaTiles.hidden = !control;
 }
 
 function showMenuDetail() {
@@ -154,6 +159,16 @@ function openMenu() {
 const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);
 document.querySelector('#menu-close').addEventListener('click', closeMenu);
+/** Back from a menu page to the menu. From the connect screen there's no menu, so the page just closes. */
+function backToMenu() {
+  if (panel.hidden) openMenu();
+}
+for (const back of document.querySelectorAll('[data-back]')) {
+  back.addEventListener('click', () => {
+    back.closest('section').querySelector('[id$="-close"]').click();
+    backToMenu();
+  });
+}
 // Every menu item closes the menu (each also has its own listener), except the switches and the sound and
 // brightness tiles, which stay so they can be tapped several times.
 menu.addEventListener('click', event => {
@@ -532,7 +547,7 @@ async function session(pairing) {
     const phoneNonce = randomNonce();
     const time = Date.now();
     current.send({
-      t: 'hello', pub: key.publicKey, nonce: phoneNonce, time,
+      t: 'hello', pub: key.publicKey, nonce: phoneNonce, time, sound: 'track',
       sig: await key.sign(signed.hello(pairing.macId, key.publicKey, phoneNonce, time))
     });
     const offer = await current.next(['offer', 'denied', 'busy', 'hello-refused', 'mac-offline', 'ended'], 20000).catch(error => {
@@ -571,6 +586,7 @@ async function session(pairing) {
       else channel.addEventListener('open', sendQuality);
     };
     connection.ontrack = ({ track, receiver }) => {
+      if (track.kind === 'audio') return sound.attach(track);
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
       video.srcObject = new MediaStream([track]);
       video.requestVideoFrameCallback?.(() => { if (peer === connection && !video.paused) reveal(); });
@@ -582,7 +598,9 @@ async function session(pairing) {
       });
     };
     await connection.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
-    await connection.setLocalDescription(await connection.createAnswer());
+    const answer = await connection.createAnswer();
+    // A browser that won't take the better sound settings still connects, with its own.
+    await connection.setLocalDescription({ type: 'answer', sdp: tuned(answer.sdp) }).catch(() => connection.setLocalDescription(answer));
     await gathered(connection);
     const sdp = connection.localDescription.sdp;
     current.send({ t: 'answer', sdp, sig: await key.sign(signed.answer(pairing.macId, offer.nonce, phoneNonce, sdp)) });
@@ -599,6 +617,7 @@ async function session(pairing) {
     files.detach();
     screens.detach();
     mac.detach();
+    sound.attach(null);
     inputChannel = null;
     clipboardRequests = new Map();
     connection?.close();
@@ -734,10 +753,20 @@ async function watch(connection, current, ended) {
         sendQuality();
         showQuality();
       }
-      if (second % 5 === 0) current.send({ t: 'stats', ...stats, ...controls.inputStats() });
+      if (second % 5 === 0) current.send({ t: 'stats', ...stats, ...soundStats(reports), ...controls.inputStats() });
     }
     last = inbound;
   }
+}
+
+/** How the Mac's sound is doing since it was turned on: the wait in the buffer, packets lost, and how much was made up to fill gaps. */
+function soundStats(reports) {
+  const heard = reports.find(report => report.type === 'inbound-rtp' && report.kind === 'audio');
+  if (!heard?.totalSamplesReceived) return {};
+  return {
+    soundMs: Math.round(heard.jitterBufferDelay / Math.max(1, heard.jitterBufferEmittedCount) * 1000), soundLost: heard.packetsLost ?? 0,
+    soundFilled: `${(100 * (heard.concealedSamples - (heard.silentConcealedSamples ?? 0)) / heard.totalSamplesReceived).toFixed(1)}%`
+  };
 }
 
 function endMessage() {
@@ -750,6 +779,9 @@ function endMessage() {
     replaced: 'MacRemote was opened somewhere else on this phone.'
   }[endReason] ?? 'Your Mac ended the session.';
 }
+
+// A pairing link opened while this page is already open only changes the address.
+addEventListener('hashchange', () => { if (parsePairingLink(location.hash)) location.reload(); });
 
 async function main() {
   trouble = null;

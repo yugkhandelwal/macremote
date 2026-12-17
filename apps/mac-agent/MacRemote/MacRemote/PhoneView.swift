@@ -12,6 +12,8 @@ protocol UINode: AnyObject {
     var isEnabled: Bool { get }
     var canEdit: Bool { get }
     var children: [UINode] { get }
+    /// Where it is on screen, if it says.
+    var frame: CGRect? { get }
     func press() -> Bool
     func setText(_ text: String) -> Bool
 }
@@ -25,6 +27,8 @@ enum PhoneView {
         var value = ""
         var on: Bool?
         var enabled = true
+        /// For a section: what part of the window it is, so the phone can fold away what's beside the content.
+        var part = ""
         /// What a tap acts on. Nothing for text.
         var node: UINode?
 
@@ -33,6 +37,7 @@ enum PhoneView {
             if !value.isEmpty { json["v"] = value }
             if let on { json["on"] = on }
             if !enabled { json["off"] = true }
+            if !part.isEmpty { json["r"] = part }
             return json
         }
     }
@@ -45,18 +50,25 @@ enum PhoneView {
     /// Windows' own furniture, which is no use on a phone.
     private static let skipped: Set<String> = ["AXScrollBar", "AXSplitter", "AXGrowArea", "AXMenuBar", "AXRuler", "AXValueIndicator", "AXColumn"]
     private static let skippedSubroles: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton", "AXSortButton"]
-    private static let sections: [String: String] = ["AXToolbar": "Toolbar", "AXOutline": "Sidebar", "AXTable": "List", "AXList": "List", "AXMenu": "Menu"]
+    private static let sections: [String: (title: String, part: String)] = [
+        "AXToolbar": ("Toolbar", "toolbar"), "AXOutline": ("List", "list"), "AXTable": ("List", "list"), "AXList": ("List", "list"),
+        "AXMenu": ("Menu", "menu"), "AXWebArea": ("Page", "page")
+    ]
 
     /// Turns a window into items. An open sheet or menu comes alone, since nothing else answers until it's closed.
     static func items(in window: UINode) -> [Item] {
-        var reader = Reader(deadline: Date().addingTimeInterval(seconds))
+        var reader = Reader(deadline: Date().addingTimeInterval(seconds), window: window.frame)
         reader.walk(reader.modal(in: window, depth: 0) ?? window, depth: 0)
         return tidy(reader.items)
     }
 
     private struct Reader {
         let deadline: Date
+        let window: CGRect?
+        /// Inside a web page, where lists and toolbars are part of the text rather than parts of the window.
+        var inPage = false
         var items: [Item] = []
+        var section = Item(kind: .section, name: "", part: "rest")
         var full: Bool { items.count >= maxItems || Date() > deadline }
 
         func modal(in node: UINode, depth: Int) -> UINode? {
@@ -73,7 +85,7 @@ enum PhoneView {
             guard depth < maxDepth, !full else { return }
             let role = node.role
             guard !skipped.contains(role), !skippedSubroles.contains(node.subrole) else { return }
-            let label = clean(node.label)
+            let label = readable(node.label)
             switch role {
             case "AXButton", "AXDisclosureTriangle":
                 let name = label.isEmpty ? words(in: node) : label
@@ -112,10 +124,28 @@ enum PhoneView {
                 // Icons in Finder's icon view, and named pictures that can be pressed.
                 if !label.isEmpty, node.canEdit || node.isOn != nil { add(.row, label, node, on: node.isOn ?? false) }
             default:
-                if let title = sections[role] { items.append(Item(kind: .section, name: label.isEmpty ? title : label)) }
-                else if role == "AXWebArea" { items.append(Item(kind: .section, name: label.isEmpty ? "Page" : label)) }
+                guard let found = sections[role], !inPage else {
+                    for child in node.children { walk(child, depth: depth + 1) }
+                    return
+                }
+                let outer = section
+                let beside = found.part == "list" && isBeside(node, label)
+                section = Item(kind: .section, name: label.isEmpty ? (beside ? "Sidebar" : found.title) : label, part: beside ? "sidebar" : found.part)
+                items.append(section)
+                inPage = role == "AXWebArea"
                 for child in node.children { walk(child, depth: depth + 1) }
+                inPage = false
+                // What follows belongs to the part around this one again.
+                section = outer
+                items.append(outer)
             }
+        }
+
+        /// A sidebar is a list against the window's left edge that leaves most of the width to something else.
+        private func isBeside(_ node: UINode, _ label: String) -> Bool {
+            if label.localizedCaseInsensitiveContains("sidebar") { return true }
+            guard let window, let frame = node.frame, window.width > 0 else { return false }
+            return frame.width < window.width * 0.45 && frame.minX - window.minX < window.width * 0.1
         }
 
         private mutating func add(_ kind: Item.Kind, _ name: String, _ node: UINode, value: String = "", on: Bool? = nil) {
@@ -139,6 +169,12 @@ enum PhoneView {
         }
     }
 
+    /// A label worth showing: not the name of a symbol such as "chevron.right", which some apps leave in place of one.
+    private static func readable(_ label: String) -> String {
+        let label = clean(label)
+        return label.wholeMatch(of: /[a-z0-9]+(\.[a-z0-9]+)+/) == nil ? label : ""
+    }
+
     private static func clean(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
@@ -149,6 +185,10 @@ enum PhoneView {
         for item in items {
             if item.kind == .text, let last = result.last, last.kind == .text, last.name.count + item.name.count < 600 {
                 if last.name != item.name { result[result.count - 1].name += " " + item.name }
+            } else if let last = result.last, last.kind == item.kind, last.name == item.name, last.value == item.value,
+                      [.button, .link].contains(item.kind) {
+                // A picture and its caption often lead to the same place.
+                continue
             } else {
                 if item.kind == .section, result.last?.kind == .section { result.removeLast() }
                 result.append(item)
@@ -253,7 +293,10 @@ final class AXNode: UINode {
     var role: String { text(kAXRoleAttribute) }
     var subrole: String { text(kAXSubroleAttribute) }
     var label: String {
-        [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute].map(text).first { !$0.isEmpty } ?? ""
+        if let name = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].map(text).first(where: { !$0.isEmpty }) { return name }
+        // A tooltip can stand in for a name, but not when it's a whole sentence.
+        let help = text(kAXHelpAttribute)
+        return help.count <= 32 ? help : ""
     }
     var value: String {
         guard subrole != kAXSecureTextFieldSubrole else { return "" }
@@ -276,6 +319,15 @@ final class AXNode: UINode {
             return elements.map(AXNode.init)
         }
         return []
+    }
+
+    var frame: CGRect? {
+        guard let position = Self.copy(element, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
+              let size = Self.copy(element, kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        AXValueGetValue(position as! AXValue, .cgPoint, &rect.origin)
+        AXValueGetValue(size as! AXValue, .cgSize, &rect.size)
+        return rect
     }
 
     private func settable(_ name: String) -> Bool {
@@ -327,6 +379,7 @@ final class PretendNode: UINode {
     let isEnabled: Bool
     let canEdit: Bool
     var children: [UINode]
+    var frame: CGRect?
     var onPress: (PretendNode) -> Void = { _ in }
 
     init(_ role: String, _ label: String = "", value: String = "", subrole: String = "", on: Bool? = nil, enabled: Bool = true,
