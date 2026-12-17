@@ -21,20 +21,22 @@ enum CapabilityProbe {
     }
 
     /// Whether control would actually work. macOS can show MacRemote as allowed in Accessibility while
-    /// dropping its events, when the entry was made for an earlier build. So post a 1-point pointer move,
-    /// see whether the pointer really moved, and put it back.
+    /// dropping its events, when the entry was made for an earlier build.
     static func controlWorks() -> Bool {
         guard AXIsProcessTrusted() else { return false }
-        let start = CGEvent(source: nil)?.location ?? .zero
-        let probe = CGPoint(x: start.x + (start.x > 10 ? -1 : 1), y: start.y)
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: probe, mouseButton: .left)?.post(tap: .cghidEventTap)
-        var moved = false
-        for _ in 0..<20 {
-            usleep(5_000)
-            if let now = CGEvent(source: nil)?.location, abs(now.x - probe.x) < 0.5, abs(now.y - probe.y) < 0.5 { moved = true; break }
+        return PointerCheck(location: { CGEvent(source: nil)?.location ?? .zero }, move: { point in
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        }).works()
+    }
+
+    /// The same, for a phone that's connecting: a failure counts only if it lasts, since it ends in a warning.
+    @MainActor static func controlWorksSoon() async throws -> Bool {
+        for attempt in 0..<4 {
+            if attempt > 0 { try await Task.sleep(for: .milliseconds(400)) }
+            if controlWorks() { return true }
+            if !AXIsProcessTrusted() { return false }
         }
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left)?.post(tap: .cghidEventTap)
-        return moved
+        return false
     }
 
     static let staleAccessMessage = "macOS lists MacRemote as allowed in Accessibility, but is ignoring it for this build. In System Settings › Privacy & Security › Accessibility, select MacRemote, click −, add it again with +, then reopen MacRemote."

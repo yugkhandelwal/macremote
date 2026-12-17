@@ -27,6 +27,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 | **See the screen, live** | The Mac's real Retina pixels, encoded as H.264 at up to 60 frames a second and sent straight to your phone. |
 | **Click, scroll and type** | Drag to move the pointer and tap to click, with Trackpad or Touch pointer modes, pinch to zoom, a full keyboard, and a key bar with ⌘ ⌥ ⌃ ⇧, arrows, esc, tab and F1–F12. |
 | **Show one window** | Pick any display or a single app window. A window fills the phone, follows moves and resizes, and taps land inside it. |
+| **External Display** | Make the phone one more display of your Mac, in the phone's own shape. Drag windows onto it; turn the phone and the display turns too. |
 | **Copy and paste** | **Copy** brings what's selected on the Mac to your phone in one tap; **Paste** sends your phone's clipboard to the Mac. |
 | **Move files** | Browse folders you share, download to the phone (Save to Files or Photos), and upload from it. Previews show in the list, and a transfer cut off by a lost connection continues where it stopped. |
 | **Phone View** | The buttons, lists and fields of the window in front, redrawn at phone size, so you don't have to zoom. |

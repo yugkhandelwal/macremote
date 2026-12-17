@@ -31,6 +31,7 @@ Run the Xcode build with `MACREMOTE_SHARE_TEST=1`. It uses its own settings and 
 - [ ] Download a file and upload a photo.
 - [ ] **Phone View:** use it in Finder, Safari and one other app. Keep it only if it beats zooming.
 - [ ] **Privacy Curtain:** the Mac's displays go black, the phone still sees the real screen and no curtain, and disconnecting locks the Mac. Try it with two displays.
+- [ ] **External Display:** turn it on in •••, drag a window from the Mac to the phone, and click and type in it from the phone. Text is sharp. Turn the phone both ways. Switch it off and check that the window is back on the Mac. Leave the phone alone while working on the Mac for longer than the idle time: it stays connected and its screen stays on.
 - [ ] **Tell Me When:** start a watch, close the phone app, change that part of the screen, and check that the notification arrives.
 - [ ] **Open & Run:** open an app, run a Shortcut, lock the Mac.
 - [ ] **Desktops & Windows:** with two desktops and a full-screen app, swipe both ways with three fingers, jump from the first to the last, and bring up a window from another desktop.

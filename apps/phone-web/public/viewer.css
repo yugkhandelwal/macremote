@@ -506,18 +506,26 @@ button[aria-busy="true"] > .disc { animation: breathe 0.8s ease-in-out infinite 
 #pages .disc { background: var(--surface); }
 #pages button:active > .disc { background: var(--over-pressed); }
 #pages .state { position: absolute; top: -2px; left: calc(50% + 10px); padding: 1px 7px; border-radius: 9px; background: var(--action-fill); box-shadow: 0 0 0 2px var(--over); color: #FFFFFF; font-size: calc(var(--t) * 0.647); font-weight: 600; line-height: 16px; }
-#disconnect { display: flex; align-items: center; justify-content: center; gap: 8px; justify-self: center; min-height: 44px; margin-top: 4px; padding: 0 24px; border-radius: 22px; background: var(--surface); color: var(--danger); font-size: calc(var(--t) * 0.941); }
-#disconnect:active { background: var(--over-pressed); }
-#disconnect .icon { width: 19px; height: 19px; stroke-width: 2.1; }
+/* The last row is about the phone itself: what it is to the Mac, and leaving. */
+#last { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); margin-top: 4px; }
+#last button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 24px; border-radius: 22px; background: var(--surface); font-size: calc(var(--t) * 0.882); transition: background-color 200ms var(--ease-snappy); }
+#last button:active { background: var(--over-pressed); }
+#last .icon { flex: none; width: 19px; height: 19px; stroke-width: 2.1; }
+#extend { color: var(--ink); }
+#extend[aria-checked="true"] { background: var(--action-fill); color: #FFFFFF; }
+#extend[aria-busy="true"] { animation: breathe 0.8s ease-in-out infinite alternate; }
+#disconnect { color: var(--danger); }
+/* Side by side, the two share the row. */
+#extend:not([hidden]), #extend:not([hidden]) + button { flex: 1 1 auto; padding: 0 10px; }
 @media (orientation: landscape) and (max-width: 700px) { #menu { --gap: 8px; } #menu .quick .disc { width: 40px; height: 40px; } :is(.quick, #pages) button { font-size: calc(var(--t) * 0.647); } }
 @media (max-width: 359px) { #menu { --gap: 8px; } #menu .disc { width: 42px; height: 42px; } :is(.quick, #pages) button { font-size: calc(var(--t) * 0.647); } #pages .name { letter-spacing: -0.2px; } }
 
 /* The panel's parts come forward one after another as it rises: once, and only on opening. */
-#menu :is(.quick, #levels > div, #media, #pages > button, #disconnect) { --late: 0ms; }
-#menu:not(.open) :is(.quick, #levels > div, #media, #pages > button, #disconnect) { opacity: 0; scale: 0.9; transition: opacity 0s var(--leave), scale 0s var(--leave); }
-#menu.open :is(.quick, #levels > div, #media, #pages > button, #disconnect) { opacity: 1; scale: 1; transition: opacity 200ms var(--late) ease-out, scale 420ms var(--late) var(--ease-smooth); }
+#menu :is(.quick, #levels > div, #media, #pages > button, #last) { --late: 0ms; }
+#menu:not(.open) :is(.quick, #levels > div, #media, #pages > button, #last) { opacity: 0; scale: 0.9; transition: opacity 0s var(--leave), scale 0s var(--leave); }
+#menu.open :is(.quick, #levels > div, #media, #pages > button, #last) { opacity: 1; scale: 1; transition: opacity 200ms var(--late) ease-out, scale 420ms var(--late) var(--ease-smooth); }
 #menu #levels > div:first-child { --late: 25ms; } #menu #levels > div:last-child { --late: 50ms; } #menu #media { --late: 60ms; }
-#menu #pages > button { --late: 80ms; } #menu #pages > button:nth-child(n + 5) { --late: 105ms; } #menu #disconnect { --late: 125ms; }
+#menu #pages > button { --late: 80ms; } #menu #pages > button:nth-child(n + 5) { --late: 105ms; } #menu #last { --late: 125ms; }
 
 @media (orientation: landscape) {
   .drawer { inset: 0; margin: auto; width: min(560px, calc(100vw - 24px)); height: fit-content; max-height: calc(100dvh - 16px); padding: 0 16px 16px; border-radius: var(--radius-sheet); transform: translateY(16px) scale(0.98); opacity: 0; }
@@ -527,7 +535,7 @@ button[aria-busy="true"] > .disc { animation: breathe 0.8s ease-in-out infinite 
   #menu header { grid-column: 1 / -1; }
   .controls + .controls { margin-top: 0; }
   #pages { row-gap: 10px; }
-  #disconnect { margin-top: 0; }
+  #last { margin-top: 0; }
   .controls + .controls { align-content: space-between; }
   #menu .disc { width: 44px; height: 44px; }
   #menu .controls:not(:has(button:not([hidden]):not([hidden] *))) { display: none; }

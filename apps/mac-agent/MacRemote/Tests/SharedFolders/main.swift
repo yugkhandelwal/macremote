@@ -157,5 +157,32 @@ check((try? Updater.parse(release("v0.9.1")))?.version == "0.9.1", "reads a rele
 check((try? Updater.parse(release("v0.9.1/../x"))) == nil && (try? Updater.parse(Data("{}".utf8))) == nil, "refuses an odd release")
 check(Updater().trusts(URL(string: "https://github.com/a")!) && !Updater().trusts(URL(string: "https://github.com.example.com/a")!), "downloads only from GitHub")
 
+// Route and delay in the activity log
+func local(_ mac: (String, String), _ phone: (String, String)) -> Bool { LinkReport.isLocal(mac: (mac.0, mac.1), phone: (phone.0, phone.1)) }
+check(local(("host", "192.168.1.20"), ("prflx", "192.168.1.31")), "a phone seen only by its packets is still on the local network")
+check(!local(("host", "192.168.1.20"), ("prflx", "203.0.113.9")) && !local(("srflx", "203.0.113.5"), ("host", "192.168.1.31")), "a public address is the internet")
+check(local(("host", "2401:db8:1:2::5"), ("prflx", "2401:db8:1:2::9")) && !local(("host", "2401:db8:1:2::5"), ("prflx", "2401:db8:9:2::9")), "compares IPv6 networks")
+check(LinkReport.isPrivate("172.31.0.1") && !LinkReport.isPrivate("172.32.0.1") && LinkReport.isPrivate("fe80::1%en0") && !LinkReport.isPrivate("x"), "knows private addresses")
+var delays = LinkReport.Delays()
+check(delays.line == nil, "no delays before the phone says anything")
+for value in [10, 20, 90] { delays.add(["fps": 60, "rttMs": value, "width": 2272, "height": 1474]) }
+check(delays.line == "network round trip 20 ms (at worst 90); 60 frames a second, last at 2272 × 1474", "sums up the delays")
+
+// Whether macOS acts on the app's events
+/// A pretend pointer. `obeys` is whether posted moves arrive; a hand moves it 7 points at each of the first `hand` looks.
+func pointerCheck(obeys: Bool, hand: Int = 0) -> (works: Bool, end: CGPoint) {
+    var at = CGPoint(x: 400, y: 300), looks = 0
+    let works = PointerCheck(location: {
+        looks += 1
+        if looks <= hand { at.x += 7 }
+        return at
+    }, move: { if obeys { at = $0 } }, pause: { _ in }).works()
+    return (works, at)
+}
+check(pointerCheck(obeys: true) == (true, CGPoint(x: 400, y: 300)), "control works, and the pointer goes back")
+check(!pointerCheck(obeys: false).works, "notices that macOS ignores the events")
+check(pointerCheck(obeys: true, hand: 9).works, "a hand on the mouse isn't taken for a missing permission")
+check(!pointerCheck(obeys: false, hand: 9).works, "a hand on the mouse doesn't hide a missing permission")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

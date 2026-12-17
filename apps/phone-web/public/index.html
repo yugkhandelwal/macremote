@@ -27,6 +27,7 @@
   <link rel="modulepreload" href="/later.js">
   <link rel="modulepreload" href="/bell.js">
   <link rel="modulepreload" href="/curtain.js">
+  <link rel="modulepreload" href="/extend.js">
   <link rel="modulepreload" href="/sound.js">
   <link rel="modulepreload" href="/macs.js">
   <link rel="modulepreload" href="/lock.js">
@@ -58,6 +59,7 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="12" rx="2.5"/><path d="M15.5 5.5A2.5 2.5 0 0 0 13 3.5H7A2.5 2.5 0 0 0 4.5 6v7A2.5 2.5 0 0 0 6 15.3"/></symbol>
     <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.5 5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-10A2.5 2.5 0 0 0 17 5h-1.5"/><rect x="8.5" y="3" width="7" height="4" rx="1.5"/><path d="M12 10.5v5.5m-2.5-2.5L12 16l2.5-2.5"/></symbol>
     <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/></symbol>
+    <symbol id="i-extend" viewBox="0 0 24 24"><path d="M12 16.500H5.500A2.500 2.500 0 0 1 3 14V7a2.500 2.500 0 0 1 2.500-2.500h13A2.500 2.500 0 0 1 21 7v1M7 20h5"/><rect x="15" y="11" width="6" height="10" rx="1.750"/></symbol>
     <symbol id="i-desktops" viewBox="0 0 24 24"><rect x="7" y="5.5" width="10" height="13" rx="2"/><path d="M3.500 8v8M20.500 8v8"/></symbol>
     <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6 6.8h.01M8.5 6.8h.01"/></symbol>
     <symbol id="i-phone-view" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9 7.5h6M9 11h6M9 14.5h3.5"/></symbol>
@@ -248,7 +250,10 @@
         <button id="settings" data-page><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="name">Settings</span></button>
         <button id="lock-mac" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="name">Lock Mac</span></button>
       </div>
-      <button id="disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="name">Disconnect</span></button>
+      <div id="last">
+        <button id="extend" role="switch" aria-checked="false" aria-label="Use this phone as an external display" hidden><svg class="icon" aria-hidden="true"><use href="#i-extend"/></svg><span class="name">External Display</span></button>
+        <button id="disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="name">Disconnect</span></button>
+      </div>
     </div>
   </section>
   <section id="settings-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Settings" hidden>
@@ -280,7 +285,7 @@
     <h3>Sharpness</h3>
     <ul class="choices" id="quality">
       <li><button class="entry" data-quality="auto" aria-pressed="true"><span class="name">Automatic</span><span class="detail" id="quality-now">Sharp, or Fast while the network struggles.</span></button></li>
-      <li><button class="entry" data-quality="sharp" aria-pressed="false"><span class="name">Sharp</span><span class="detail">Every pixel. Best on Wi-Fi.</span></button></li>
+      <li><button class="entry" data-quality="sharp" aria-pressed="false"><span class="name">Sharp</span><span class="detail">As sharp as this phone shows, and every pixel when you zoom in.</span></button></li>
       <li><button class="entry" data-quality="fast" aria-pressed="false"><span class="name">Fast</span><span class="detail">Less detail, less delay. Best on mobile data.</span></button></li>
     </ul>
   </section>

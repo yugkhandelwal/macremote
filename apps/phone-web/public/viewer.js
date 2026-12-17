@@ -7,13 +7,14 @@ import { createLock } from '/lock.js';
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
 import { createScreens } from '/screens.js';
-import { createAutoQuality } from '/quality.js';
+import { createAutoQuality, createDetail, isLocalRoute } from '/quality.js';
 import { createMac } from '/mac.js';
 import { createLevels } from '/levels.js';
 import { createLater } from '/later.js';
 import { createBell } from '/bell.js';
 import { createDesktops } from '/desktops.js';
 import { createCurtain } from '/curtain.js';
+import { createExtend } from '/extend.js';
 import { createSound, tuned } from '/sound.js';
 import { createMacs } from '/macs.js';
 import { createSheet, icon } from '/sheet.js';
@@ -51,6 +52,9 @@ const screens = createScreens({ mac, toast: say });
 const desktops = createDesktops({ mac, screens, toast: say, pictureBox: () => pictureBox(), onPlace: place => showPlace(place) });
 const bell = createBell({ mac, toast: say });
 createCurtain({ mac, toast: say });
+const extend = createExtend({
+  mac, toast: say, pictureArea: () => ({ w: video.offsetWidth, h: video.offsetHeight }), onShown: () => closeMenu()
+});
 
 // These pages' scripts come after the picture.
 const later = createLater({ mac, toast: say });
@@ -101,7 +105,8 @@ let route = null;
 let viewOnly = false;
 let viewOnlyReason = 'View only';
 let inputChannel = null;
-// Sharp sends the Mac's full Retina pixels; Fast sends a quarter as many, for less delay on slow networks.
+// Sharp sends as many pixels as this phone can show, and all the Mac has once zoomed in. Fast sends a quarter as many as
+// the Mac has, for less delay on slow networks.
 // Automatic picks between them.
 let quality = ['fast', 'sharp'].includes(localStorage.getItem('quality')) ? localStorage.getItem('quality') : 'auto';
 let auto = createAutoQuality();
@@ -113,8 +118,21 @@ function showQuality() {
     : 'Sharp, or Fast while the network struggles.';
 }
 
+let zoomScale = 1;
+const detail = createDetail({
+  needed() {
+    const box = pictureBox();
+    return box ? box.width * box.height * (zoomScale * devicePixelRatio) ** 2 : 0;
+  },
+  onChange: () => sendQuality()
+});
+video.addEventListener('resize', detail.look);
+addEventListener('resize', detail.look);
+
 function sendQuality() {
-  if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: quality === 'auto' ? (auto.sharp ? 'sharp' : 'fast') : quality }));
+  const sharp = quality === 'auto' ? auto.sharp : quality === 'sharp';
+  // A Mac from before `full` takes it for `sharp`, which was every pixel then.
+  if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: !sharp ? 'fast' : detail.full ? 'full' : 'sharp' }));
 }
 
 for (const choice of qualityChoices) {
@@ -148,7 +166,11 @@ const controls = createControls({
     localStorage.setItem('pointer', trackpad ? 'trackpad' : 'touch');
     toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info');
   },
-  onZoom: scale => { zoomReset.hidden = scale === 1; },
+  onZoom(scale) {
+    zoomReset.hidden = scale === 1;
+    zoomScale = scale;
+    detail.look();
+  },
   onMode: (control, why, message) => {
     viewOnly = !control;
     mac.offer(control ? message.can : []);
@@ -208,6 +230,7 @@ function openMenu() {
   showMenuDetail();
   menuSheet.open();
   levels.look();
+  extend.look();
 }
 const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);
@@ -939,7 +962,8 @@ async function watch(connection, current, ended) {
         const frames = (inbound[count] ?? 0) - (last[count] ?? 0);
         return frames > 0 ? Math.round(((inbound[total] ?? 0) - (last[total] ?? 0)) / frames * 1000) : 0;
       };
-      const candidate = id => reports.find(report => report.id === id)?.candidateType ?? '?';
+      const end = id => reports.find(report => report.id === id);
+      const candidate = id => end(id)?.candidateType ?? '?';
       const stats = {
         fps: Math.round((inbound.framesDecoded - last.framesDecoded) / seconds),
         width: inbound.frameWidth ?? video.videoWidth, height: inbound.frameHeight ?? video.videoHeight,
@@ -951,7 +975,7 @@ async function watch(connection, current, ended) {
         processMs: perFrame('totalProcessingDelay', 'framesDecoded'),
         route: pairReport ? `${candidate(pairReport.localCandidateId)}-${candidate(pairReport.remoteCandidateId)}` : '?'
       };
-      route = !pairReport ? null : stats.route === 'host-host' ? 'on your local network'
+      route = !pairReport ? null : isLocalRoute(end(pairReport.remoteCandidateId), end(pairReport.localCandidateId)) ? 'on your local network'
         : stats.route.includes('relay') ? 'through a relay' : 'over a direct connection';
       const packets = (inbound.packetsReceived ?? 0) - (last.packetsReceived ?? 0);
       const missing = Math.max(0, (inbound.packetsLost ?? 0) - (last.packetsLost ?? 0));

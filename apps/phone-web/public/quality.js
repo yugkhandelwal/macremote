@@ -40,3 +40,48 @@ export function createAutoQuality() {
     }
   };
 }
+
+// Sharp sends about 3.3 million pixels: more than a phone has, and few enough for the Mac to encode without falling
+// behind. Zoomed in, or on a large screen, that would look soft, so then every pixel comes.
+const FULL_ABOVE = 3.7e6;
+const FULL_BELOW = 3.3e6;
+const ZOOMED_IN_MS = 250;
+const ZOOMED_OUT_MS = 1500;  // zooming out and in again doesn't change the stream twice
+
+/** `needed()` is how many pixels the whole picture would cover at its size on this screen. `onChange` runs when
+    `full` changes, once the size has settled. */
+export function createDetail({ needed, onChange }) {
+  let full = false;
+  let timer = null;
+  const wanted = () => needed() > (full ? FULL_BELOW : FULL_ABOVE);
+  return {
+    get full() { return full; },
+    /** The picture's size on this screen may have changed. */
+    look() {
+      if (wanted() === full) {
+        clearTimeout(timer);
+        timer = null;
+      } else {
+        timer ??= setTimeout(() => {
+          timer = null;
+          if (wanted() === full) return;
+          full = !full;
+          onChange();
+        }, full ? ZOOMED_OUT_MS : ZOOMED_IN_MS);
+      }
+    }
+  };
+}
+
+const parsed = address => {
+  const plain = String(address ?? '').replace(/^\[|\]$/g, '').toLowerCase();
+  return { plain, six: plain.includes(':') };
+};
+/** True for a Mac's address on a home or office network, or one that shares this phone's IPv6 network. */
+export function isLocalRoute(mac, phone) {
+  const direct = ['host', 'prflx'];
+  if (!direct.includes(mac?.candidateType) || !direct.includes(phone?.candidateType)) return false;
+  const { plain, six } = parsed(mac.address);
+  if (/^(10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(plain) || (six && /^(f[cd]|fe[89ab])/.test(plain))) return true;
+  return mac.candidateType === 'host' && phone.candidateType === 'host';
+}

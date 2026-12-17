@@ -7,7 +7,7 @@ const COPY = 'macremote-copy-';
 const KEPT = 2;
 const SHELL = [
   '/', '/viewer.css', '/pages.css', '/viewer.js', '/input.js', '/identity.js', '/relay.js', '/scan.js', '/files.js', '/screens.js',
-  '/sheet.js', '/motion.js', '/quality.js', '/mac.js', '/levels.js', '/desktops.js', '/view.js', '/watch.js', '/actions.js', '/later.js', '/bell.js', '/curtain.js', '/sound.js', '/sound-worklet.js', '/macs.js', '/sha256.js', '/lock.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'
+  '/sheet.js', '/motion.js', '/quality.js', '/mac.js', '/levels.js', '/desktops.js', '/view.js', '/watch.js', '/actions.js', '/later.js', '/bell.js', '/curtain.js', '/extend.js', '/sound.js', '/sound-worklet.js', '/macs.js', '/sha256.js', '/lock.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'
 ];
 
 const WHOLE = '/whole';
