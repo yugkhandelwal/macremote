@@ -9,8 +9,7 @@ protocol FrameSource: AnyObject {
     var onStop: ((Error?) -> Void)? { get set }
     func start() async throws
     func stop() async
-    /// Sharp sends the display's real pixels; otherwise half as many each way, which encodes about 20 ms faster.
-    func setSharp(_ sharp: Bool) async
+    func setDetail(_ detail: PictureDetail) async
     /// Whether the picture includes the pointer. Off while the phone draws its own.
     func setShowsCursor(_ shows: Bool) async
     /// Takes MacRemote's own private windows out of the picture again after one has opened. Throws if it can't.
@@ -26,13 +25,34 @@ protocol FrameSource: AnyObject {
 /// Frames per second for capture and encoding. Halves the wait for the next frame compared with 30.
 let streamFrameRate = Int(ProcessInfo.processInfo.environment["MACREMOTE_TEST_FPS"] ?? "") ?? 60
 
+/// How many of the shown display's pixels are sent.
+enum PictureDetail: String {
+    /// Half as many each way.
+    case fast
+    /// As many as the Mac encodes within a 60th of a second, which is more than a phone has. The usual one.
+    case sharp
+    /// All of them, for a picture that's zoomed in or on a large screen.
+    case full
+}
+
 enum CaptureSize {
+    /// About 2270 × 1475. An M4 encodes this in 8 ms; a whole Retina display takes 18, longer than a frame lasts.
+    static let sharpMacroblocks = 13_100
+
+    static func fit(width: Int, height: Int, detail: PictureDetail) -> (width: Int, height: Int) {
+        switch detail {
+        case .fast: fit(width: width / 2, height: height / 2)
+        case .sharp: fit(width: width, height: height, macroblocks: sharpMacroblocks)
+        case .full: fit(width: width, height: height)
+        }
+    }
+
     /// H.264 level 5.2 (see `SharpEncoderFactory`) allows 36,864 macroblocks (16 × 16 pixels) a frame,
     /// enough for a Retina display's full pixels at 30 fps.
     static let maxMacroblocks = 36_864
 
-    static func fit(width: Int, height: Int) -> (width: Int, height: Int) {
-        let scale = min(1, (Double(maxMacroblocks * 256) / Double(width * height)).squareRoot())
+    static func fit(width: Int, height: Int, macroblocks: Int = maxMacroblocks) -> (width: Int, height: Int) {
+        let scale = min(1, (Double(macroblocks * 256) / Double(width * height)).squareRoot())
         func align(_ value: Int) -> Int { max(16, Int(Double(value) * scale) / 2 * 2) }
         return (align(width), align(height))
     }
@@ -51,7 +71,7 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     private var ticks = 0
     private var configuration: SCStreamConfiguration?
     private var pixels = (width: 0, height: 0)
-    private var sharp = true
+    private var detail = PictureDetail.sharp
     private var showsCursor = true
     private(set) var target: CaptureTarget
     private var switching = false
@@ -228,13 +248,13 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
 extension ScreenSource {
     private func captureSize() -> (width: Int, height: Int) {
-        sharp ? CaptureSize.fit(width: pixels.width, height: pixels.height)
-            : CaptureSize.fit(width: pixels.width / 2, height: pixels.height / 2)
+        CaptureSize.fit(width: pixels.width, height: pixels.height, detail: detail)
     }
 
-    func setSharp(_ sharp: Bool) async {
-        guard sharp != self.sharp, let stream, let configuration else { return }
-        self.sharp = sharp
+    func setDetail(_ detail: PictureDetail) async {
+        guard detail != self.detail else { return }
+        self.detail = detail
+        guard let stream, let configuration else { return }
         let size = captureSize()
         configuration.width = size.width
         configuration.height = size.height
@@ -281,7 +301,7 @@ final class SyntheticSource: FrameSource, @unchecked Sendable {
     private let fps = Double(streamFrameRate)
     /// Like the real screen: no new frames while nothing changes, apart from a repeat every 200 ms.
     private let still = environment["MACREMOTE_TEST_STILL"] == "1"
-    private var size = CaptureSize.fit(width: 3024, height: 1964)
+    private var size = CaptureSize.fit(width: 3024, height: 1964, detail: .sharp)
     private var lastMarker = false
     private var lastSent = DispatchTime.now()
     /// MACREMOTE_TEST_IMAGE: send this picture instead of bars, for demos and screenshots.
@@ -331,9 +351,9 @@ final class SyntheticSource: FrameSource, @unchecked Sendable {
 
     func setShowsCursor(_ shows: Bool) async { print("pointer in picture: \(shows)") }
 
-    func setSharp(_ sharp: Bool) async {
-        print("quality \(sharp ? "sharp" : "fast")")
-        queue.async { self.size = sharp ? CaptureSize.fit(width: 3024, height: 1964) : CaptureSize.fit(width: 1512, height: 982) }
+    func setDetail(_ detail: PictureDetail) async {
+        print("quality \(detail)")
+        queue.async { self.size = CaptureSize.fit(width: 3024, height: 1964, detail: detail) }
     }
 
     private func tick() {

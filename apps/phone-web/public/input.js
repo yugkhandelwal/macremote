@@ -159,8 +159,8 @@ export function createControls({
     if (pointerImage.hidden) return;
     const box = content();
     const origin = video.parentElement.getBoundingClientRect();
-    // The picture is usually two pixels to a point; with Fast it's one, and then the minimum size applies anyway.
-    const scale = Math.max(POINTER_MIN_PX / shape.height, box.width / (video.videoWidth / 2));
+    // A Mac from before 0.9.3 doesn't say how many points wide the picture is; two pixels to a point is usual.
+    const scale = Math.max(POINTER_MIN_PX / shape.height, box.width / (shape.of || video.videoWidth / 2));
     pointerImage.style.width = `${shape.width * scale}px`;
     pointerImage.style.height = `${shape.height * scale}px`;
     pointerImage.style.transform = `translate(${box.left - origin.left + pointer.x * box.width - shape.hotX * scale}px, ${
@@ -206,11 +206,11 @@ export function createControls({
     drawPointer();
   }
 
-  function showPointerShape({ png, w, h, x, y }) {
+  function showPointerShape({ png, w, h, x, y, of }) {
     if (typeof png !== 'string' || ![w, h, x, y].every(Number.isFinite) || w <= 0 || h <= 0) return;
     const next = new Image();
     next.onload = () => {
-      shape = { width: w, height: h, hotX: x, hotY: y };
+      shape = { width: w, height: h, hotX: x, hotY: y, of };
       pointerImage.src = next.src;
       drawPointer();
     };

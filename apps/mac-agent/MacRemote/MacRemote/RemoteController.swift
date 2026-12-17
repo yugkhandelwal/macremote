@@ -298,6 +298,7 @@ final class RemoteController {
                 session.phoneInput = ["inputSent", "inputSkipped", "inputChannel"].compactMap { key in message[key].map { "\(key)=\($0)" } }
                     .joined(separator: " ")
                 let keys = ["fps", "width", "height", "decoded", "dropped", "lost", "kbps", "rttMs", "bufferMs", "decodeMs", "processMs", "route", "soundMs", "soundLost", "soundFilled"]
+                session.delays.add(message)
                 print("phone " + keys.compactMap { key in message[key].map { "\(key)=\($0)" } }.joined(separator: " "))
             }
         case "bye":
@@ -477,6 +478,7 @@ final class RemoteController {
         let minutes = Int(Date().timeIntervalSince(session.started) / 60)
         log.record("Session ended: \(session.phone.name), \(minutes) min. \(reason ?? "Replaced by a new connection from the same phone")")
         log.record("Input check: phone \(session.phoneInput.isEmpty ? "sent no stats" : session.phoneInput); Mac received \(session.link.received), applied \(session.link.applied)")
+        if let line = session.delays.line { log.record("Delay check: \(line)") }
         var ended: [String: Any] = ["t": "ended", "reason": phoneReason.rawValue]
         if phoneReason == .idle { ended["minutes"] = max(1, Int((idleLimit / 60).rounded())) }
         Task { await reply(cid, ended) }
@@ -695,15 +697,15 @@ final class RemoteController {
         session.link.onPointer = { [weak session] on in
             Task { @MainActor in
                 guard let session else { return }
-                session.pointerImages = on ? PointerImages { [weak link = session.link] in link?.notify($0) } : nil
+                session.pointerImages = on ? PointerImages(frame: session.frame) { [weak link = session.link] in link?.notify($0) } : nil
                 await source.setShowsCursor(!on)
             }
         }
-        session.link.onQuality = { [weak session] sharp in
-            Task { await source.setSharp(sharp) }
+        session.link.onQuality = { [weak session] detail in
             Task { @MainActor in
-                session?.sharp = sharp
-                session?.sound?.setMono(!sharp)
+                session?.sharp = detail != .fast
+                session?.sound?.setMono(detail == .fast)
+                await source.setDetail(detail)
             }
         }
         session.link.onAsk = { [weak self, weak session] message, reply in
@@ -857,7 +859,7 @@ final class RemoteController {
                 lostFor += 0.5
             }
             if lostFor > (announced ? 8 : 20) { return }
-            if ticks % 10 == 0, peer.connectionState == .connected { await logStats(peer) }
+            if ticks % 10 == 0, peer.connectionState == .connected { await logStats(peer, session: session) }
             // A phone that is a display is in use for as long as someone is at the Mac.
             let idle = phoneDisplay.isOn && !testMode ? min(session.clock.idleFor, PhoneDisplay.macIdleFor) : session.clock.idleFor
             if idle > idleLimit, !(session.files?.isBusy ?? false) { throw IdleTimeout() }
@@ -1026,15 +1028,16 @@ final class RemoteController {
         guard let pair = report.statistics.values.first(where: { $0.type == "candidate-pair" && $0.values["nominated"] as? Bool == true }) else {
             return "route unknown"
         }
-        func type(_ key: String) -> String {
-            (pair.values[key] as? String).flatMap { report.statistics[$0]?.values["candidateType"] as? String } ?? "?"
+        func end(_ key: String) -> (type: String, address: String) {
+            let values = (pair.values[key] as? String).flatMap { report.statistics[$0]?.values }
+            return (values?["candidateType"] as? String ?? "?", (values?["address"] ?? values?["ip"]) as? String ?? "")
         }
-        let types = [type("localCandidateId"), type("remoteCandidateId")]
-        if types.contains("relay") { return "through a relay" }
-        return types.allSatisfy { $0 == "host" } ? "directly on the local network" : "directly over the internet"
+        let mac = end("localCandidateId"), phone = end("remoteCandidateId")
+        if [mac.type, phone.type].contains("relay") { return "through a relay" }
+        return LinkReport.isLocal(mac: mac, phone: phone) ? "directly on the local network" : "directly over the internet"
     }
 
-    private func logStats(_ peer: RTCPeerConnection) async {
+    private func logStats(_ peer: RTCPeerConnection, session: Session) async {
         let report = await peer.statistics()
         guard let video = report.statistics.values.first(where: { $0.type == "outbound-rtp" && $0.values["kind"] as? String == "video" })?.values else { return }
         func number(_ key: String) -> Int { (video[key] as? NSNumber)?.intValue ?? 0 }
@@ -1052,6 +1055,7 @@ final class RemoteController {
         let encoded = (frames: number("framesEncoded"), seconds: (video["totalEncodeTime"] as? NSNumber)?.doubleValue ?? 0)
         let encodeMs = encoded.frames > lastEncode.frames
             ? Int((encoded.seconds - lastEncode.seconds) / Double(encoded.frames - lastEncode.frames) * 1000) : 0
+        if encoded.frames > lastEncode.frames { session.delays.add(["encodeMs": encodeMs]) }
         lastEncode = encoded
         print("mac fps=\(number("framesPerSecond")) size=\(number("frameWidth"))x\(number("frameHeight")) encodeMs=\(encodeMs)",
               "bytes=\(number("bytesSent")) rttMs=\(Int(roundTrip * 1000)) route=\(local)-\(remote) cpu=\(Int(cpu))%")
@@ -1097,6 +1101,7 @@ private final class Session {
     var desktops: Desktops?
     var takesSoundTrack = false
     var sharp = true
+    var delays = LinkReport.Delays()
     var soundChannel: RTCDataChannel?
     let peerEvents = PeerEvents()
     private var viewReader: PhoneViewReader?
@@ -1189,8 +1194,11 @@ private final class PeerEvents: NSObject, RTCPeerConnectionDelegate, @unchecked 
 final class PointerImages {
     private var timer: Timer?
     private var last: Data?
+    private var lastWidth: CGFloat = 0
+    private let frame: TargetFrame
 
-    init(send: @escaping ([String: Any]) -> Void) {
+    init(frame: TargetFrame, send: @escaping ([String: Any]) -> Void) {
+        self.frame = frame
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check(send) }
         }
@@ -1202,15 +1210,17 @@ final class PointerImages {
     deinit { timer?.invalidate() }
 
     private func check(_ send: ([String: Any]) -> Void) {
-        guard let cursor = NSCursor.currentSystem, let tiff = cursor.image.tiffRepresentation, tiff != last else { return }
-        last = tiff
+        guard let cursor = NSCursor.currentSystem, let tiff = cursor.image.tiffRepresentation else { return }
+        let width = frame.current.width
+        guard tiff != last || width != lastWidth else { return }
+        (last, lastWidth) = (tiff, width)
         let size = cursor.image.size
         // The sharpest version up to three pixels a point; pointers enlarged in Accessibility can hold huge ones.
         let images = (NSBitmapImageRep.imageReps(with: tiff) as? [NSBitmapImageRep] ?? []).sorted { $0.pixelsWide < $1.pixelsWide }
         guard size.width > 0, size.height > 0, let image = images.last(where: { CGFloat($0.pixelsWide) <= size.width * 3 }) ?? images.first,
               let png = image.representation(using: .png, properties: [:]), png.count < 60_000 else { return }
         send(["t": "cursor-image", "png": png.base64EncodedString(), "w": size.width, "h": size.height,
-              "x": cursor.hotSpot.x, "y": cursor.hotSpot.y])
+              "x": cursor.hotSpot.x, "y": cursor.hotSpot.y, "of": width])
     }
 }
 
@@ -1233,8 +1243,8 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     var onSourceRequest: (([String: Any], @escaping ([String: Any]) -> Void) -> Void)?
     /// Called for every message from the phone, to keep the session from timing out.
     var onActivity: (() -> Void)?
-    /// The phone chose Sharp (true) or Fast. Allowed in view-only sessions too.
-    var onQuality: ((Bool) -> Void)?
+    /// How much detail the phone wants. Allowed in view-only sessions too.
+    var onQuality: ((PictureDetail) -> Void)?
     /// The phone asked for something that has an answer. Reply with the closure.
     var onAsk: (([String: Any], @escaping ([String: Any]) -> Void) -> Void)?
     /// The phone started (or stopped) drawing the pointer itself.
@@ -1399,7 +1409,7 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         }
         if buffer.data.count < 64, let message = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any],
            message["t"] as? String == "quality" {
-            onQuality?(message["v"] as? String != "fast")
+            onQuality?((message["v"] as? String).flatMap(PictureDetail.init) ?? .sharp)
             return
         }
         if buffer.data.count < 64, buffer.data.starts(with: Data(#"{"t":"pointer"#.utf8)) {
@@ -1426,22 +1436,5 @@ final class PointerLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         link?.onActivity?()
         link?.onInput?()
         link?.input?.handle(buffer.data)
-    }
-}
-
-/// WebRTC negotiates H.264 level 3.1, which limits a frame to about 1184 × 768. The phone's hardware
-/// decoder handles far more, so encode at level 5.2 (Retina resolution); the decoder reads the level from the stream.
-final class SharpEncoderFactory: NSObject, RTCVideoEncoderFactory {
-    private let base = RTCDefaultVideoEncoderFactory()
-
-    func supportedCodecs() -> [RTCVideoCodecInfo] { base.supportedCodecs() }
-
-    func createEncoder(_ info: RTCVideoCodecInfo) -> (any RTCVideoEncoder)? {
-        guard info.name == kRTCVideoCodecH264Name, let level = info.parameters["profile-level-id"], level.count == 6 else {
-            return base.createEncoder(info)
-        }
-        var parameters = info.parameters
-        parameters["profile-level-id"] = level.prefix(4) + "34"
-        return base.createEncoder(RTCVideoCodecInfo(name: info.name, parameters: parameters))
     }
 }

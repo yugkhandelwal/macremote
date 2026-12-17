@@ -23,7 +23,7 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 | From | Message | Meaning |
 | --- | --- | --- |
 | Mac → phone | `mode {control, why?, pointer?, can?, name?}` | Whether the phone may control the Mac; sent on open and whenever it changes. `why: "accessibility"` means control waits for the Mac's Accessibility permission. `pointer: true` means the Mac can leave the pointer out of the picture (see below). `can` lists what `ask` may be used for: `view`, `watch`, `curtain`, `actions`, `icons`, `sound`, `extend`. `name` is the Mac's name. |
-| Phone → Mac | `quality {v: "sharp" or "fast"}` | Full Retina pixels, or a quarter as many for less delay. Allowed when viewing only. |
+| Phone → Mac | `quality {v: "sharp", "full" or "fast"}` | `sharp` is up to about 3.3 million pixels, which the Mac encodes within a 60th of a second; `full` is every pixel, for a picture that is zoomed in or on a large screen; `fast` is a quarter of them. Macs from before `full` send every pixel for both. Allowed when viewing only. |
 | Phone → Mac | `clip-get {id, copy}` | Copy tap: ask for the Mac clipboard's text. With `copy`, the Mac first presses ⌘C and waits up to a second for the clipboard to change, so one tap copies the current selection. Control-mode phones only. |
 | Mac → phone | `clip {id, s, truncated}` or `clip {id, error}` | The clipboard text, at most 32,000 characters. |
 | Phone → Mac | `clip-set {s, paste}` | Paste tap: set the Mac clipboard to `s` (at most 32,000 characters); with `paste`, also press ⌘V. Control-mode phones only. |
@@ -33,7 +33,7 @@ Sent over the same `input` data channel as the Phase 2 input messages.
 | Phone → Mac | `media {k}` | Press one of the Mac's special keys: `volume-up`, `volume-down`, `mute`, `brightness-up`, `brightness-down`, `play`, `next`, `previous`. Control-mode phones only. |
 | Mac → phone | `cursor {x, y, n}` | Where the pointer is within the picture (0–1), at most 30 times a second while it moves, so a zoomed-in picture can follow. `n` is the last numbered `moveTo` applied. Control-mode phones only. |
 | Phone → Mac | `pointer {v: true}` | The phone draws the pointer itself: leave it out of the picture and send its image. Sent only after a `mode` with `pointer: true`. |
-| Mac → phone | `cursor-image {png, w, h, x, y}` | The pointer's current shape: a base64 PNG, its size in points and its hot spot. Sent when the shape changes. |
+| Mac → phone | `cursor-image {png, w, h, x, y, of}` | The pointer's current shape: a base64 PNG, its size in points, its hot spot, and how many points wide the picture is. Sent when any of it changes. |
 
 ### Questions and answers
 

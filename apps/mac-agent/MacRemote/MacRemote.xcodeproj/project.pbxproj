@@ -18,6 +18,8 @@
 		A00100000000000000000106 /* SoundLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000106 /* SoundLink.swift */; };
 		A00100000000000000000120 /* Desktops.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000120 /* Desktops.swift */; };
 		A00100000000000000000130 /* PhoneDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000130 /* PhoneDisplay.swift */; };
+		A00100000000000000000132 /* LinkReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000132 /* LinkReport.swift */; };
+		A00100000000000000000131 /* FreshEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000131 /* FreshEncoder.swift */; };
 		A00100000000000000000121 /* Levels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000121 /* Levels.swift */; };
 		A00100000000000000000105 /* WatchJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000105 /* WatchJudge.swift */; };
 		A00100000000000000000104 /* MacActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000104 /* MacActions.swift */; };
@@ -53,6 +55,8 @@
 		A00200000000000000000106 /* SoundLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundLink.swift; sourceTree = "<group>"; };
 		A00200000000000000000120 /* Desktops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Desktops.swift; sourceTree = "<group>"; };
 		A00200000000000000000130 /* PhoneDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneDisplay.swift; sourceTree = "<group>"; };
+		A00200000000000000000132 /* LinkReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkReport.swift; sourceTree = "<group>"; };
+		A00200000000000000000131 /* FreshEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreshEncoder.swift; sourceTree = "<group>"; };
 		A00200000000000000000121 /* Levels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Levels.swift; sourceTree = "<group>"; };
 		A00200000000000000000105 /* WatchJudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchJudge.swift; sourceTree = "<group>"; };
 		A00200000000000000000104 /* MacActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacActions.swift; sourceTree = "<group>"; };
@@ -110,6 +114,8 @@
 				A00200000000000000000106 /* SoundLink.swift */,
 				A00200000000000000000120 /* Desktops.swift */,
 				A00200000000000000000130 /* PhoneDisplay.swift */,
+				A00200000000000000000132 /* LinkReport.swift */,
+				A00200000000000000000131 /* FreshEncoder.swift */,
 				A00200000000000000000121 /* Levels.swift */,
 				A00200000000000000000105 /* WatchJudge.swift */,
 				A00200000000000000000104 /* MacActions.swift */,
@@ -227,6 +233,8 @@
 				A00100000000000000000106 /* SoundLink.swift in Sources */,
 				A00100000000000000000120 /* Desktops.swift in Sources */,
 				A00100000000000000000130 /* PhoneDisplay.swift in Sources */,
+				A00100000000000000000132 /* LinkReport.swift in Sources */,
+				A00100000000000000000131 /* FreshEncoder.swift in Sources */,
 				A00100000000000000000121 /* Levels.swift in Sources */,
 				A00100000000000000000105 /* WatchJudge.swift in Sources */,
 				A00100000000000000000104 /* MacActions.swift in Sources */,

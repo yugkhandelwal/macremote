@@ -40,7 +40,7 @@ It reloads itself when it's opened after a deploy, and every 5 minutes while it 
 
 ## Picture lags or looks soft
 
-- While a phone is connected, the Mac's main window shows the route. A route through a relay adds delay. Home Wi-Fi normally connects directly.
+- While a phone is connected, the Mac's main window shows the route. A route through a relay adds delay. Home Wi-Fi normally connects directly. After each session the activity log has a **Delay check** line: a high *network round trip* is the connection, a high *phone waiting* is uneven Wi-Fi, and a high *Mac encoding* is the Mac being busy.
 - On the phone, **Display › Automatic** switches between Sharp and Fast as the network changes. Choose **Fast** to stay on a quarter as many pixels, or **Sharp** to keep full detail.
 - Showing a single window instead of a whole display, from the **Screen** button, sends fewer pixels and makes small text bigger on the phone.
 
