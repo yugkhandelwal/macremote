@@ -168,5 +168,21 @@ check(delays.line == nil, "no delays before the phone says anything")
 for value in [10, 20, 90] { delays.add(["fps": 60, "rttMs": value, "width": 2272, "height": 1474]) }
 check(delays.line == "network round trip 20 ms (at worst 90); 60 frames a second, last at 2272 × 1474", "sums up the delays")
 
+// Whether macOS acts on the app's events
+/// A pretend pointer. `obeys` is whether posted moves arrive; a hand moves it 7 points at each of the first `hand` looks.
+func pointerCheck(obeys: Bool, hand: Int = 0) -> (works: Bool, end: CGPoint) {
+    var at = CGPoint(x: 400, y: 300), looks = 0
+    let works = PointerCheck(location: {
+        looks += 1
+        if looks <= hand { at.x += 7 }
+        return at
+    }, move: { if obeys { at = $0 } }, pause: { _ in }).works()
+    return (works, at)
+}
+check(pointerCheck(obeys: true) == (true, CGPoint(x: 400, y: 300)), "control works, and the pointer goes back")
+check(!pointerCheck(obeys: false).works, "notices that macOS ignores the events")
+check(pointerCheck(obeys: true, hand: 9).works, "a hand on the mouse isn't taken for a missing permission")
+check(!pointerCheck(obeys: false, hand: 9).works, "a hand on the mouse doesn't hide a missing permission")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

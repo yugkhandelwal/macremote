@@ -806,7 +806,9 @@ final class RemoteController {
         try await source.start()
 
         var control = session.phone.control
-        if control && !testMode && !CapabilityProbe.controlWorks() {
+        var controlWorks = true
+        if control && !testMode { controlWorks = try await CapabilityProbe.controlWorksSoon() }
+        if !controlWorks {
             let listed = AXIsProcessTrusted()
             if !listed { _ = CapabilityProbe.checkAccessibility() }
             control = false
@@ -839,6 +841,7 @@ final class RemoteController {
                 session.summary?.waitingForAccess = false
                 onSession(session.summary)
                 onStatus("\(session.phone.name) is controlling this Mac")
+                log.record("\(session.phone.name) can control this Mac now")
             }
             switch peer.connectionState {
             case .connected:
