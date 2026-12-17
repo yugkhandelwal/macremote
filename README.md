@@ -12,7 +12,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 </p>
 
 <p align="center">
-  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.2 for Mac</b></a>
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.3 for Mac</b></a>
   &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
@@ -107,7 +107,9 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 | File | Version | For |
 | --- | --- | --- |
-| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.2 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.3 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+
+**New in 0.9.3:** External Display, which makes the phone an extra screen for the Mac's windows, and much less delay: about a third of what it was in tests on one Mac with a moving picture. Sharp sends what the phone can show, and every pixel when you zoom in. If you run your own relay, deploy it again to get the new phone app. External Display hasn't been fully tested on a real iPhone yet.
 
 **New in 0.9.2:** volume and brightness sliders on the phone that show the Mac's real levels, and sharper app icons. The phone app is redesigned: one control panel, an app drawer, pages that follow your finger, and text that follows the phone's text size. It opens at once, even on a slow network. If you run your own relay, deploy it again to get the new phone app. The redesign has been tested in a browser and a simulated iPhone.
 
