@@ -218,6 +218,7 @@ let allKeys = knewFullBar || localStorage.getItem('bar') === 'all';
 
 function setAllKeys(all, { still = false } = {}) {
   const before = toolbar.offsetHeight;
+  const beforeWidth = toolbar.offsetWidth;
   allKeys = all;
   document.body.classList.toggle('all-keys', all);
   allKeysButton.setAttribute('aria-expanded', String(all));
@@ -225,13 +226,29 @@ function setAllKeys(all, { still = false } = {}) {
   if (still) return;
   localStorage.setItem('bar', all ? 'all' : 'few');
   // The page takes its new shape at once; the bar and the picture then travel there from where they were.
-  const moved = toolbar.offsetHeight - before;
-  if (!moved || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const motion = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+  if (matchMedia('(orientation: landscape)').matches) {
+    const wider = toolbar.offsetWidth - beforeWidth;
+    if (wider > 0) toolbar.animate({ transform: [`translateX(${wider}px)`, 'none'] }, motion);
+    stage.animate({ transform: [`translateX(${wider / 2}px)`, 'none'] }, motion);
+    return;
+  }
+  const moved = toolbar.offsetHeight - before;
+  if (!moved) return;
   toolbar.animate({ transform: [`translateY(${moved}px)`, 'none'] }, motion);
   stage.animate({ transform: [`translateY(${moved / 2}px)`, 'none'] }, motion);
 }
 setAllKeys(allKeys, { still: true });
+
+// In landscape the keys take the width the picture leaves over, and may use the camera's strip when it's on the far side.
+const noteRatio = () => video.videoWidth && document.documentElement.style.setProperty('--ratio', String(video.videoWidth / video.videoHeight));
+video.addEventListener('resize', noteRatio);
+video.addEventListener('loadedmetadata', noteRatio);
+/** 90 means the phone's top is at the left. */
+const noteCamera = () => document.documentElement.classList.toggle('camera-left', window.orientation === 90);
+window.addEventListener('orientationchange', noteCamera);
+noteCamera();
 
 let barSwipe = null;
 toolbar.addEventListener('pointerdown', event => { barSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, done: false }; });
@@ -547,7 +564,7 @@ function reveal() {
     panel.hidden = true;
     panel.classList.remove('leaving');
     if (!viewOnly && controls.enabled && localStorage.getItem('guide') !== 'seen') guide.open();
-    else if (knewFullBar && !localStorage.getItem('bar') && controls.enabled) {
+    else if (knewFullBar && !localStorage.getItem('bar') && controls.enabled && matchMedia('(orientation: portrait)').matches) {
       localStorage.setItem('bar', 'all');
       toast('Swipe the keys down for a bigger picture', 'info');
     }

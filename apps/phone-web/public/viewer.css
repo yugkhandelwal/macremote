@@ -145,26 +145,40 @@ body.all-keys #all-keys .icon { transform: rotate(180deg); }
 @media (orientation: portrait) {
   /* The colour goes on below the bar, for while it travels to a new height. */
   #toolbar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 220px; background: inherit; }
+  body.all-keys:not(.keyboard-open) #toolbar button { min-height: 52px; }
   /* Typing with the short bar: esc, the other modifiers and the arrows come to sit above the phone's keyboard. */
   body.keyboard-open:not(.all-keys) #keys-more { display: grid; }
   body.keyboard-open:not(.all-keys) #keys-more > :is([data-key="Tab"], [data-action="fn"], .wide, .fn-key) { display: none; }
   body.keyboard-open:not(.all-keys) #keys-more > [data-key^="Arrow"] { grid-column: span 1; }
 }
 
-/* Landscape: the keys become a rail at the side, so the picture keeps the full height. One column, or three for all. */
+/* Landscape: the keys become a rail at the side, so the picture keeps the full height. One column, three for all, five
+   with the function keys; the rows share the whole height. Opened, the rail also takes the width the picture can't use. */
 @media (orientation: landscape) {
+  :root { --edge: max(8px, var(--safe-right)); }
+  body { --rail: calc(78px + var(--edge)); }
+  /* The camera is on the other side: only the screen's round corners need room here. */
+  :root.camera-left { --edge: clamp(8px, var(--safe-right), 20px); }
+  body.all-keys { --rail: max(196px + max(8px, var(--safe-right)), min(320px, 100vw - 100dvh * var(--ratio, 1.6) - 8px)); }
+  body.all-keys:has(.fn-key:not([hidden])) { --rail: calc(312px + var(--edge)); }
   #app { grid-template: "stage bar" minmax(0, 1fr) / minmax(0, 1fr) auto; }
   #toolbar {
-    grid-auto-flow: column; align-content: start; justify-content: start;
-    padding: max(8px, var(--safe-top)) max(8px, var(--safe-right)) max(8px, var(--safe-bottom)) 8px;
+    width: var(--rail); grid-auto-flow: row dense; grid-template-columns: minmax(66px, 1.1fr); grid-auto-columns: minmax(0, 1fr); grid-auto-rows: minmax(44px, 1fr);
+    padding: max(8px, var(--safe-top)) var(--edge) max(8px, calc(var(--safe-bottom) - 8px)) 8px;
     box-shadow: inset 1px 0 0 var(--over-edge);
     overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
   }
-  .keys { align-content: start; grid-auto-rows: 44px; grid-template-columns: 64px; }
-  #keys-more { grid-template-columns: repeat(2, 56px); }
-  #toolbar button { font-size: 15px; touch-action: pan-y; }
-  #toolbar [data-action="keyboard"], #toolbar #mode, #toolbar [data-key^="Arrow"], #toolbar #desktops-key[hidden] + button { grid-column: span 1; font-size: 14px; }
-  #toolbar #mode { font-size: 12.5px; letter-spacing: -0.2px; padding: 0; }
+  .keys { display: contents; }
+  #toolbar #keys-main > button, #toolbar #desktops-key[hidden] + button { grid-column: 1; }
+  #toolbar #keys-more > :nth-child(odd) { grid-column: 2; }
+  #toolbar #keys-more > :nth-child(even) { grid-column: 3; }
+  #toolbar #keys-more > .fn-key:nth-child(odd) { grid-column: 4; }
+  #toolbar #keys-more > .fn-key:nth-child(even) { grid-column: 5; }
+  #toolbar button { padding: 0; font-size: 20px; touch-action: pan-y; }
+  #toolbar button svg { width: 26px; height: 26px; }
+  #toolbar .fn-key { font-size: 16px; }
+  #toolbar [data-action="keyboard"] { font-size: 17px; }
+  #toolbar #mode { font-size: 14px; letter-spacing: -0.2px; }
   #all-keys .icon { transform: rotate(-90deg); }
   body.all-keys #all-keys .icon { transform: rotate(90deg); }
   body.keyboard-open #toolbar { padding-bottom: 8px; }
@@ -186,8 +200,7 @@ body.all-keys #all-keys .icon { transform: rotate(180deg); }
 body.control:not(.keys-hidden) #more { display: none; }
 @media (orientation: landscape) {
   /* In landscape the rail is on the right, so keep the floating buttons clear of it. */
-  body.control:not(.keys-hidden) #topbar { right: calc(var(--safe-right) + 88px); }
-  body.control.all-keys:not(.keys-hidden) #topbar { right: calc(var(--safe-right) + 212px); }
+  body.control:not(.keys-hidden) #topbar { right: calc(var(--rail) + 8px); }
 }
 #more { letter-spacing: 1px; }
 
