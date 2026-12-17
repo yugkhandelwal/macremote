@@ -52,6 +52,21 @@ final class MacActions {
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
+    /// An app's icon as a small PNG, for the phone's lists. Only apps the phone was told about: installed or open ones.
+    func icon(_ id: String) -> String? {
+        // Safari's place in Applications is a link; its icon would carry an arrow.
+        let listed = apps[id] ?? NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == id }?.bundleURL
+        guard let url = listed?.resolvingSymlinksInPath(), FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let pixels = 96
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSWorkspace.shared.icon(forFile: url.path).draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        return bitmap.representation(using: .png, properties: [:])?.base64EncodedString()
+    }
+
     func open(_ id: String) async throws -> String {
         guard let url = apps[id] else { throw RemoteController.Failure("That app isn't on this Mac any more.") }
         let name = url.deletingPathExtension().lastPathComponent

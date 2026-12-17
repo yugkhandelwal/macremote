@@ -148,6 +148,8 @@ body.keys-hidden #toolbar { display: none; }
 #toolbar button.locked::after { content: ''; display: block; width: 16px; height: 2px; margin: -2px auto 0; border-radius: 1px; background: currentColor; }
 #toolbar [data-action="keyboard"], #toolbar #mode, #toolbar .wide { grid-column: span 2; font-size: 16px; }
 #toolbar [data-key^="Arrow"] { grid-column: span 2; }
+#toolbar #desktops-key:not([hidden]) + .wide { grid-column: span 1; }
+#toolbar #desktops-key { display: grid; place-items: center; }
 #toolbar .more { letter-spacing: 1px; }
 #toolbar .fn-key { font-size: 15px; font-variant-numeric: tabular-nums; }
 
@@ -349,6 +351,7 @@ button.quiet { background: var(--surface); color: var(--action); box-shadow: ins
 .switch { flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px; background: var(--divider); transition: background-color var(--quick) var(--ease-snappy); }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF; box-shadow: 0 2px 5px rgb(11 13 18 / 25%); transition: transform 240ms var(--ease-snappy); }
 [aria-checked="true"] .switch { background: var(--action-fill); }
+[aria-busy="true"] .switch { animation: breathe 0.8s ease-in-out infinite alternate; }
 [aria-checked="true"] .switch::after { transform: translateX(20px); }
 
 /* Sound, brightness and music: tiles that keep the menu open, so they can be tapped again and again. */
@@ -435,12 +438,15 @@ button.quiet { background: var(--surface); color: var(--action); box-shadow: ins
 .sheet header .who { flex: 1; min-width: 0; }
 .sheet .who p { margin: 0; overflow: hidden; font-size: 13px; color: var(--ink-secondary); white-space: nowrap; text-overflow: ellipsis; }
 .sheet > .note { padding: 0 4px; font-size: 15px; color: var(--ink-secondary); }
-#view-items { display: flex; flex-direction: column; gap: 10px; }
+#view-parts { margin-bottom: 14px; }
+#view-items { display: flex; flex-direction: column; gap: 14px; }
+#view-items .choices .press .name, #view-items .more .name { color: var(--action); font-weight: 500; }
+#view-items .choices .entry:disabled .name { color: var(--ink-secondary); }
 #view-items h3 { margin: 12px 4px 0; font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
 #view-items h4 { margin: 8px 4px 0; font-size: 18px; font-weight: 700; }
 #view-items p { margin: 0 4px; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.keys-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.keys-row button { min-height: 44px; max-width: 100%; padding: 8px 16px; border-radius: 22px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); color: var(--action); font-size: 15px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.keys-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.keys-row button { min-height: 44px; max-width: 100%; padding: 8px 16px; border-radius: 22px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); color: var(--action); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .keys-row button[aria-pressed="true"] { background: var(--action-fill); box-shadow: none; color: var(--on-action); }
 #view-items button:disabled { color: var(--ink-secondary); }
 #view-items .choices .entry .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
@@ -457,19 +463,57 @@ button.quiet { background: var(--surface); color: var(--action); box-shadow: ins
 
 /* MARK: Tell Me When: choosing part of the picture */
 
-#watcher { position: fixed; inset: 0; z-index: 4; touch-action: none; -webkit-user-select: none; user-select: none; overflow: hidden; }
-#watch-area { position: absolute; border-radius: 6px; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 100vmax rgb(11 13 18 / 55%); pointer-events: none; }
-#watch-panel { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 560px; padding: 18px calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + 16px); border-radius: 24px 24px 0 0; background: var(--canvas); color: var(--ink); touch-action: auto; animation: rise var(--standard) var(--ease-smooth); }
-#watch-panel h2 { margin: 0; font-size: 20px; font-weight: 700; }
-#watch-panel p { margin: 4px 0 14px; font-size: 15px; color: var(--ink-secondary); }
+#watch-sheet { display: flex; flex-direction: column; overflow: hidden; }
+#watch-sheet > * { width: 100%; }
+#watch-stage { flex: 1; min-height: 0; max-width: none; display: grid; place-items: center; touch-action: none; }
+#watch-shot { position: relative; border-radius: 6px; background: var(--stage); --left: 0%; --top: 0%; --right: 0%; --bottom: 0%; }
+#watch-picture { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.dim { position: absolute; background: rgb(11 13 18 / 58%); pointer-events: none; }
+.dim.top { left: 0; right: 0; top: 0; height: var(--top); }
+.dim.bottom { left: 0; right: 0; bottom: 0; height: var(--bottom); }
+.dim.left { left: 0; width: var(--left); top: var(--top); bottom: var(--bottom); }
+.dim.right { right: 0; width: var(--right); top: var(--top); bottom: var(--bottom); }
+#watch-area { position: absolute; left: var(--left); top: var(--top); right: var(--right); bottom: var(--bottom); border: 2px solid var(--action-fill); box-shadow: 0 0 0 1px #FFFFFF, inset 0 0 0 1px #FFFFFF; }
+/* A corner to take hold of: a small dot with room for a fingertip around it. */
+#watch-area b { position: absolute; width: 44px; height: 44px; margin: -22px; }
+#watch-area b::after { content: ''; position: absolute; inset: 14px; border: 2px solid #FFFFFF; border-radius: 50%; background: var(--action-fill); box-shadow: 0 1px 4px rgb(11 13 18 / 40%); }
+[data-grip="nw"], [data-grip="sw"] { left: 0; } [data-grip="ne"], [data-grip="se"] { right: 0; }
+[data-grip="nw"], [data-grip="ne"] { top: 0; } [data-grip="sw"], [data-grip="se"] { bottom: 0; }
+#watch-panel { display: grid; gap: 12px; padding-top: 14px; }
+#watch-panel p { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink-secondary); }
+#watch-panel #watch-note { color: var(--danger); }
+.watch-what { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#watch-whole { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--inset); color: var(--action); font-size: 15px; font-weight: 600; }
+#watch-whole:disabled { color: var(--ink-secondary); opacity: 0.6; }
+#watch-start { min-height: 50px; border-radius: 14px; background: var(--action-fill); color: var(--on-action); font-weight: 600; }
+#watch-start[aria-busy="true"] { opacity: 0.6; }
+@media (orientation: landscape) {
+  #watch-sheet { display: grid; grid-template: "stage head" auto "stage panel" minmax(0, 1fr) / minmax(0, 1fr) minmax(240px, 300px); column-gap: 24px; }
+  #watch-sheet header { grid-area: head; } #watch-stage { grid-area: stage; }
+  #watch-panel { grid-area: panel; align-content: start; overflow-y: auto; }
+  .watch-what { flex-wrap: wrap; }
+}
+.app-icon { grid-area: icon; width: 36px; height: 36px; margin: 0 -4px; }
 .segments { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--inset); }
-.segments button { min-height: 44px; border-radius: 10px; background: none; color: var(--ink); font-size: 15px; font-weight: 500; }
+.segments button { min-height: 44px; padding: 0 8px; border-radius: 10px; background: none; color: var(--ink); font-size: 15px; font-weight: 500; }
 .segments button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgb(11 13 18 / 18%); color: var(--action); font-weight: 600; }
-.pair-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 12px; }
-.pair-actions button { min-width: 0; padding: 0 12px; min-height: 50px; border-radius: 14px; background: var(--inset); color: var(--action); font-weight: 600; }
-.pair-actions .primary { background: var(--action-fill); color: var(--on-action); }
-@keyframes rise { from { transform: translateY(100%); } }
-@media (orientation: landscape) { #watch-panel { left: auto; max-width: 340px; border-radius: 24px 0 0 0; } }
+
+/* MARK: Desktops & Windows */
+
+#desktops-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; margin-top: 8px; margin-bottom: 16px; }
+.desktop { display: grid; gap: 2px; width: 100%; padding: 0; border-radius: 10px; background: none; color: var(--ink); text-align: left; }
+.desktop .screen { position: relative; aspect-ratio: var(--screen, 1.6); margin-bottom: 6px; border-radius: 10px; overflow: hidden; background: var(--inset); box-shadow: inset 0 0 0 1px var(--divider); }
+.desktop[aria-pressed="true"] .screen { outline: 3px solid var(--action-fill); outline-offset: 2px; }
+.desktop[aria-busy="true"] .screen { opacity: 0.5; }
+.desktop .window { position: absolute; display: grid; place-items: center; border-radius: 5px; background: var(--surface); box-shadow: 0 0 0 1px var(--divider), 0 2px 6px rgb(11 13 18 / 12%); }
+.desktop .full .window { border-radius: 0; box-shadow: none; }
+.desktop .window :is(img, svg) { width: min(32px, 70%); height: min(32px, 70%); object-fit: contain; }
+.desktop .name { overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.desktop .detail { overflow: hidden; font-size: 13px; color: var(--ink-secondary); white-space: nowrap; text-overflow: ellipsis; }
+.desktop[aria-pressed="true"] .detail { color: var(--action); }
+#desktops-windows h3 { margin: 20px auto 8px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
+.entry > .app { grid-area: icon; display: grid; place-items: center; }
+.entry > .app img { width: 36px; height: 36px; margin: 0 -4px; }
 
 /* MARK: Gestures */
 
@@ -486,10 +530,14 @@ button.quiet { background: var(--surface); color: var(--action); box-shadow: ins
 .fingers.two::before { margin-left: -18px; } .fingers.two::after { margin-left: 4px; }
 .sheet.open .fingers::before, .sheet.open .fingers::after { animation: tap 2.4s var(--ease-smooth) infinite; }
 .sheet.open .fingers.move::before, .sheet.open .fingers.move::after { animation-name: slide-up; }
+.fingers.three::before { margin-left: -25px; } .fingers.three::after { margin-left: 11px; }
+.fingers.three i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--action); }
+.sheet.open .fingers.side::before, .sheet.open .fingers.side::after, .sheet.open .fingers.side i { animation: slide-side 2.4s var(--ease-smooth) infinite; }
 .sheet.open .fingers.hold::before { animation-name: hold-slide; }
 .sheet.open .fingers.pinch::before { animation-name: pinch-left; } .sheet.open .fingers.pinch::after { animation-name: pinch-right; }
 @keyframes tap { 0%, 30%, 100% { transform: scale(1); opacity: 0.35; } 12% { transform: scale(0.8); opacity: 1; } }
 @keyframes slide-up { 0% { transform: translateY(12px); opacity: 0; } 20%, 60% { opacity: 1; } 80%, 100% { transform: translateY(-12px); opacity: 0; } }
+@keyframes slide-side { 0% { transform: translateX(10px); opacity: 0; } 20%, 60% { opacity: 1; } 80%, 100% { transform: translateX(-10px); opacity: 0; } }
 @keyframes hold-slide { 0% { transform: translateX(-16px); opacity: 0.35; } 15%, 40% { transform: translateX(-16px) scale(0.8); opacity: 1; } 80% { transform: translateX(16px) scale(0.8); opacity: 1; } 100% { transform: translateX(16px); opacity: 0; } }
 @keyframes pinch-left { 0%, 10% { transform: none; opacity: 0.5; } 70%, 100% { transform: translateX(-10px); opacity: 1; } }
 @keyframes pinch-right { 0%, 10% { transform: none; opacity: 0.5; } 70%, 100% { transform: translateX(10px); opacity: 1; } }
@@ -505,7 +553,7 @@ button.quiet { background: var(--surface); color: var(--action); box-shadow: ins
 
 /* Reduce Motion: no movement. Colour and opacity changes stay, shortened. */
 @media (prefers-reduced-motion: reduce) {
-  .ripple, #toast, #resuming, #held, #files-list, #watch-panel, .placeholder, .fingers::before, .fingers::after { animation: none !important; }
+  .ripple, #toast, #resuming, #held, #files-list, .placeholder, .fingers::before, .fingers::after, .fingers i { animation: none !important; }
   .drawer, .sheet { transform: none; opacity: 0; transition: opacity 150ms linear; }
   .drawer.open, .sheet.open { opacity: 1; }
   #panel.leaving, #toast.leaving { transform: none; }

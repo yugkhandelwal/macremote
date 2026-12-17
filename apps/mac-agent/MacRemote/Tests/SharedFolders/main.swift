@@ -90,7 +90,7 @@ check(lines(finder) == [
     "section Toolbar", "button Back", "button Forward off", "menu Group", "field Search",
     "section Sidebar", "row AirDrop", "row Projects on", "row Downloads",
     "section Files", "row Launch plan.txt · Today at 09:12 · 4 KB", "row Budget.numbers · Yesterday · 212 KB", "row Photos · 12 December · Folder",
-    "text 3 items, 182 GB available", "toggle Show hidden files"
+    "section ", "text 3 items, 182 GB available", "toggle Show hidden files"
 ], "a Finder-like window becomes controls in reading order")
 _ = PhoneView.items(in: finder).first { $0.name == "Group" }?.node?.press()
 check(lines(finder) == ["section Menu", "button Name", "button Kind", "button Date Modified"], "an open menu comes alone")
@@ -101,6 +101,17 @@ check(lines(PretendNode("AXWindow", "Page", [PretendNode("AXWebArea", "Example",
     PretendNode("AXButton"), PretendNode("AXButton", [PretendNode("AXStaticText", value: "Sign in")])
 ])])) == ["section Example", "heading Welcome", "text Read the", "link full story", "secret Password", "button Sign in"],
       "a web page keeps its links, and never sends what's in a password field")
+check(lines(PretendNode("AXWindow", [PretendNode("AXButton", "chevron.right"), PretendNode("AXLink", "Home"), PretendNode("AXLink", "Home"),
+                                     PretendNode("AXButton", "Version 1.2")])) == ["link Home", "button Version 1.2"],
+      "symbol names and repeats are left out")
+let split = PretendNode("AXWindow", [PretendNode("AXOutline", [PretendNode.row("Inbox")]), PretendNode("AXOutline", [PretendNode.row("Hello")])])
+split.frame = CGRect(x: 100, y: 50, width: 1000, height: 600)
+(split.children[0] as? PretendNode)?.frame = CGRect(x: 100, y: 50, width: 220, height: 600)
+(split.children[1] as? PretendNode)?.frame = CGRect(x: 320, y: 50, width: 780, height: 600)
+check(PhoneView.items(in: split).filter { $0.kind == .section }.map(\.part) == ["sidebar", "list"], "a sidebar is told from the main list by its place")
+check(lines(PretendNode("AXWindow", [PretendNode("AXWebArea", "Shop", [PretendNode("AXList", [PretendNode("AXLink", "Shoes")]), PretendNode("AXList", [PretendNode("AXLink", "Hats")])])]))
+      == ["section Shop", "link Shoes", "link Hats"], "lists inside a web page aren't parts of the window")
+check(PhoneView.items(in: PretendNode.window()).filter { $0.kind == .section }.map(\.part) == ["toolbar", "sidebar", "list", "rest"], "parts of the window are named")
 let wordy = String(repeating: "a", count: PhoneView.maxText + 1)
 check(PhoneView.items(in: PretendNode("AXWindow", "", [PretendNode("AXTextArea", "Body", value: wordy, edit: true)])).map(\.kind) == [.text],
       "text too long to send whole can't be edited")

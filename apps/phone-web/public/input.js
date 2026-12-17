@@ -8,6 +8,8 @@ const SCROLL_GAIN = 2;
 
 const MAX_ZOOM = 4;
 const PINCH_PX = 24;
+// Three fingers moving this far together are a swipe.
+const SWIPE_PX = 44;
 // Scrolling glides on after the fingers lift, slowing by this much each frame.
 const GLIDE_FRICTION = 0.92;
 // In Touch mode a second tap this soon and this near lands exactly on the first, so the Mac sees a double-click.
@@ -49,7 +51,7 @@ const POINTER_MIN_PX = 22;
 const SETTLE_MS = 60;
 
 export function createControls({
-  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onPointer = () => {}
+  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onSwipe = () => {}, onPointer = () => {}
 }) {
   // Pinch zoom magnifies the picture on the phone only; the Mac's screen is unchanged.
   let zoom = { scale: 1, x: 0, y: 0 };
@@ -348,7 +350,13 @@ export function createControls({
       gesture.maxTouches = Math.max(gesture.maxTouches, touches.size);
       gesture.last = centre();
       clearTimeout(gesture.hold);
-      if (touches.size === 2) {
+      if (touches.size === 3) {
+        // The first two fingers may have begun to scroll; three are a swipe and nothing else.
+        gesture.swipe = { from: centre(), done: false };
+        gesture.pinch = null;
+        pending.sx = pending.sy = 0;
+        scrollSamples = [];
+      } else if (touches.size === 2) {
         gesture.pinch = { distance: spread(), centre: centre(), zoom: { ...zoom }, zooming: false };
         scrollSamples = [];
       }
@@ -364,6 +372,15 @@ export function createControls({
     const dy = now.y - gesture.last.y;
     gesture.last = now;
     if (Math.hypot(now.x - gesture.startX, now.y - gesture.startY) > SLOP_PX && gesture.maxTouches === 1) gesture.moved = true;
+    if (gesture.swipe) {
+      gesture.moved = true;
+      const x = now.x - gesture.swipe.from.x;
+      const y = now.y - gesture.swipe.from.y;
+      if (gesture.swipe.done || touches.size !== 3 || Math.max(Math.abs(x), Math.abs(y)) < SWIPE_PX) return;
+      gesture.swipe.done = true;
+      onSwipe(Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down'));
+      return;
+    }
     if (touches.size === 2 && gesture.pinch) {
       const pinch = gesture.pinch;
       if (!pinch.zooming && Math.abs(spread() - pinch.distance) > PINCH_PX) pinch.zooming = true;
@@ -439,7 +456,7 @@ export function createControls({
       lastTap = tap;
       send({ t: 'click', b: 0, mods: takeMods() });
       ripple(finished.startX, finished.startY);
-    } else if (finished.maxTouches >= 2 && finished.moved && !finished.pinch?.zooming) {
+    } else if (finished.maxTouches === 2 && finished.moved && !finished.pinch?.zooming) {
       startGlide();
     }
   }

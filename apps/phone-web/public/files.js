@@ -52,7 +52,7 @@ export function fileIcon(name) {
 /** Files the Mac can usually draw a small picture of. */
 const PREVIEWED = /\.(jpe?g|png|heic|gif|webp|tiff?|svg|psd|dng|mp4|mov|m4v|pdf|pages|numbers|key|docx?|xlsx?|pptx?)$/i;
 
-export function createFiles({ toast }) {
+export function createFiles({ toast, onBack }) {
   const button = document.querySelector('#files');
   const element = document.querySelector('#files-sheet');
   const sheet = createSheet(element);
@@ -284,7 +284,8 @@ export function createFiles({ toast }) {
     const refresh = next === place && !motion && list.children.length > 0;
     place = next;
     const shown = place;
-    back.hidden = upload.hidden = !place;
+    upload.hidden = !place;
+    back.setAttribute('aria-label', place ? 'Back' : 'Back to menu');
     title.textContent = place ? (place.path.at(-1) ?? place.folder.name) : 'Files';
     warning.hidden = !place?.folder.whole;
     showPath();
@@ -332,7 +333,10 @@ export function createFiles({ toast }) {
   }
 
   back.addEventListener('click', () => {
-    if (place) show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
+    if (!place) {
+      sheet.close();
+      onBack();
+    } else show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
   });
 
   button.addEventListener('click', () => {

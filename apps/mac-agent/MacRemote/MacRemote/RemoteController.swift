@@ -66,7 +66,9 @@ final class RemoteController {
     private let identity: MacIdentity
     private(set) var server: URL
     private let testMode: Bool
-    private let factory = RTCPeerConnectionFactory(encoderFactory: SharpEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
+    private let soundInput = SoundInput()
+    private lazy var factory = RTCPeerConnectionFactory(encoderFactory: SharpEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory(),
+                                                        audioDevice: soundInput)
     private var loop: Task<Void, Never>?
     private var relay: RelayClient?
     private var pairing: (secret: Data, expires: Date)?
@@ -290,7 +292,7 @@ final class RemoteController {
             if let session, session.cid == cid {
                 session.phoneInput = ["inputSent", "inputSkipped", "inputChannel"].compactMap { key in message[key].map { "\(key)=\($0)" } }
                     .joined(separator: " ")
-                let keys = ["fps", "width", "height", "decoded", "dropped", "lost", "kbps", "rttMs", "bufferMs", "decodeMs", "processMs", "route"]
+                let keys = ["fps", "width", "height", "decoded", "dropped", "lost", "kbps", "rttMs", "bufferMs", "decodeMs", "processMs", "route", "soundMs", "soundLost", "soundFilled"]
                 print("phone " + keys.compactMap { key in message[key].map { "\(key)=\($0)" } }.joined(separator: " "))
             }
         case "bye":
@@ -436,6 +438,7 @@ final class RemoteController {
             endSession(reason: nil, phoneReason: .replaced)
         }
         let session = Session(phone: phone, cid: cid)
+        session.takesSoundTrack = message["sound"] as? String == "track"
         self.session = session
         curtainTask?.cancel()
         state = .inSession(phone.name)
@@ -666,8 +669,7 @@ final class RemoteController {
                 guard let self, let session, self.session === session, session.phone.control else { return channel.close() }
                 if channel.label == "sound" {
                     session.sound?.stop()
-                    let sound = SoundLink(channel: channel, testMode: self.testMode)
-                    sound.onProblem = { [weak self] problem in Task { @MainActor in self?.onStatus(problem) } }
+                    let sound = SoundLink(channel: channel, testMode: self.testMode, onProblem: self.soundProblem)
                     sound.setMono(!session.sharp)
                     session.sound = sound
                     session.soundChannel = channel
@@ -676,6 +678,10 @@ final class RemoteController {
                 channel.delegate = session.link.pointer
                 session.pointerChannel = channel
             }
+        }
+        // An older page would take the sound for the picture, so only a page that says it knows better gets the track.
+        if session.takesSoundTrack, session.phone.control {
+            session.soundTrack = SoundTrack(peer: peer, factory: factory, input: soundInput, testMode: testMode, onProblem: soundProblem)
         }
         let channelConfiguration = RTCDataChannelConfiguration()
         channelConfiguration.isOrdered = true
@@ -795,6 +801,10 @@ final class RemoteController {
 
     private struct IdleTimeout: Error {}
 
+    private var soundProblem: (String) -> Void {
+        { [weak self] problem in Task { @MainActor in self?.onStatus(problem) } }
+    }
+
     /// Waits until the network routes are known: all of them, or a public one plus a moment for others,
     /// or two seconds at most. Waiting for every route could take five seconds on some networks.
     static func waitForCandidates(_ peer: RTCPeerConnection) async throws {
@@ -848,7 +858,7 @@ final class RemoteController {
     }
 
     /// What the phone may ask for besides input, sent with `mode` so a page never offers what this Mac can't do.
-    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound"]
+    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound", "icons"] + (Desktops.isAvailable ? ["spaces"] : [])
 
     /// The phone's requests that have an answer. Only phones that control this Mac right now get this far.
     private func handleAsk(_ message: [String: Any], session: Session, reply: @escaping ([String: Any]) -> Void) {
@@ -857,7 +867,7 @@ final class RemoteController {
             session.phoneView(testMode).read(known: (message["g"] as? NSNumber)?.intValue, reply: reply)
         case "view-do":
             session.phoneView(testMode).act(message, reply: reply)
-        case "curtain", "watch", "watch-state", "watch-stop", "actions", "open", "shortcut", "lock":
+        case "curtain", "watch", "watch-state", "watch-stop", "actions", "icon", "open", "shortcut", "lock", "sound", "spaces", "space":
             Task {
                 do { reply(try await perform(message, session: session)) } catch { reply(["error": error.localizedDescription]) }
             }
@@ -880,8 +890,28 @@ final class RemoteController {
             return watchState(session)
         case "watch-state":
             return watchState(session)
+        case "sound":
+            session.soundTrack?.set(on: message["on"] as? Bool ?? false)
+            return [:]
+        case "spaces":
+            return desktops(session).list(on: shownDisplay(session))
+        case "space":
+            let desktops = desktops(session), display = shownDisplay(session)
+            // One window fills the phone's picture: show the display instead, or the move couldn't be seen.
+            if case .window = session.source?.target, let source = session.source {
+                await handleSourceRequest(["t": "source", "id": CaptureTarget.display(display).id], session: session, source: source) { [link = session.link] in
+                    link.notify($0)
+                }
+            }
+            if let step = (message["step"] as? NSNumber)?.intValue { return try await desktops.step(step < 0 ? -1 : 1, on: display) }
+            if let window = (message["w"] as? NSNumber)?.uint32Value { try await desktops.show(window: window, on: display) }
+            else { try await desktops.show(id, on: display) }
+            return [:]
         case "actions":
             return await actions.list()
+        case "icon":
+            guard let png = actions.icon(id) else { throw Failure("No icon") }
+            return ["png": png]
         case "open":
             let name = try await actions.open(id)
             log.record("\(session.phone.name) opened \(name)")
@@ -897,6 +927,17 @@ final class RemoteController {
         default:
             return [:]
         }
+    }
+
+    private func desktops(_ session: Session) -> Desktops {
+        if let desktops = session.desktops { return desktops }
+        let desktops = Desktops(testMode: testMode) { [weak session] in session?.link.input?.press($0, flags: $1) }
+        session.desktops = desktops
+        return desktops
+    }
+
+    private func shownDisplay(_ session: Session) -> CGDirectDisplayID {
+        if case let .display(id) = session.source?.target { id } else { CGMainDisplayID() }
     }
 
     private func watchState(_ session: Session) -> [String: Any] {
@@ -920,7 +961,7 @@ final class RemoteController {
 
     private func logStats(_ peer: RTCPeerConnection) async {
         let report = await peer.statistics()
-        guard let video = report.statistics.values.first(where: { $0.type == "outbound-rtp" })?.values else { return }
+        guard let video = report.statistics.values.first(where: { $0.type == "outbound-rtp" && $0.values["kind"] as? String == "video" })?.values else { return }
         func number(_ key: String) -> Int { (video[key] as? NSNumber)?.intValue ?? 0 }
         let pair = report.statistics.values.first { $0.type == "candidate-pair" && $0.values["nominated"] as? Bool == true }
         let roundTrip = (pair?.values["currentRoundTripTime"] as? NSNumber)?.doubleValue ?? 0
@@ -977,6 +1018,9 @@ private final class Session {
     var pointerChannel: RTCDataChannel?
     var pointerImages: PointerImages?
     var sound: SoundLink?
+    var soundTrack: SoundTrack?
+    var desktops: Desktops?
+    var takesSoundTrack = false
     var sharp = true
     var soundChannel: RTCDataChannel?
     let peerEvents = PeerEvents()
@@ -1038,6 +1082,7 @@ private final class Session {
         pointerImages = nil
         pointerChannel?.close()
         sound?.stop()
+        soundTrack?.stop()
         soundChannel?.close()
         fileChannel?.close()
         channel?.close()

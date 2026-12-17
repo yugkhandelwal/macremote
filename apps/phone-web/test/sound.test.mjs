@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { tuned } from '../public/sound.js';
 import { FRAMES, SoundBuffer } from '../public/sound-worklet.js';
 
 /** A packet whose every sample is `value`. */
@@ -56,4 +57,14 @@ test('mono plays on both sides, and anything else is ignored', () => {
   const { left, right } = read(sound, 2400 + FRAMES);
   assert.equal(left.at(-1), 0.25);
   assert.equal(right.at(-1), 0.25);
+});
+
+test('the answer asks for stereo music with a copy in every next packet, and leaves the picture alone', () => {
+  const sdp = ['m=video 9 UDP/TLS/RTP/SAVPF 96', 'a=fmtp:96 profile-level-id=42e01f', 'm=audio 9 UDP/TLS/RTP/SAVPF 111 63',
+    'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 minptime=10;useinbandfec=1', 'a=rtpmap:63 red/48000/2', 'a=fmtp:63 111/111', ''].join('\r\n');
+  const lines = tuned(sdp).split('\r\n');
+  assert.equal(lines[1], 'a=fmtp:96 profile-level-id=42e01f');
+  assert.equal(lines[2], 'm=audio 9 UDP/TLS/RTP/SAVPF 63 111');
+  assert.equal(lines[4], 'a=fmtp:111 minptime=10;stereo=1;maxaveragebitrate=96000;useinbandfec=1');
+  assert.equal(tuned('m=video 9 X 96\r\n'), 'm=video 9 X 96\r\n');
 });

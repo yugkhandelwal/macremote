@@ -1,4 +1,4 @@
-// Every layer that opens over the picture: the menu, the pages (Files, Screen & Picture, Gestures) and questions.
+// Every layer that opens over the picture: the menu, the pages (Files, Desktops & Windows, Tell Me When…) and questions.
 // They all rise from the bottom and leave the same way, can be turned around mid-motion, follow a finger dragged
 // down from the top, close with Esc, and keep the page behind them out of reach while open.
 
@@ -8,7 +8,7 @@ const open = new Set();
 
 /** The page behind can't be tapped, focused or read out while a sheet is open. */
 function shieldPage() {
-  for (const selector of ['#app', '#topbar', '#panel', '#watcher']) {
+  for (const selector of ['#app', '#topbar', '#panel']) {
     const element = document.querySelector(selector);
     if (element) element.inert = open.size > 0;
   }

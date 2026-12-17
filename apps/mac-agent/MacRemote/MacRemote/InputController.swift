@@ -113,10 +113,7 @@ final class InputController: @unchecked Sendable {
                  flags: flags, label: "scroll \(Int(dx)),\(Int(dy))")
         case "key":
             guard let name = message["k"] as? String, let code = Self.keyCodes[name.lowercased()] else { return }
-            for down in [true, false] {
-                post(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down), flags: flags,
-                     label: "key \(name) \(down ? "down" : "up")")
-            }
+            tap(code, flags: flags, name: name)
         case "media":
             guard let name = message["k"] as? String, let code = Self.mediaKeys[name] else { return }
             pressMediaKey(code, label: name)
@@ -136,6 +133,23 @@ final class InputController: @unchecked Sendable {
         }
     }
 
+    /// A shortcut of the Mac's own, pressed for the phone (moving between desktops).
+    func press(_ code: CGKeyCode, flags: CGEventFlags) {
+        queue.async { [self] in
+            guard enabled else { return }
+            tap(code, flags: flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl]), name: String(code))
+        }
+    }
+
+    private func tap(_ code: CGKeyCode, flags: CGEventFlags, name: String) {
+        pressModifiers(flags, down: true)
+        for down in [true, false] {
+            post(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down), flags: flags.union(Self.ownFlags(code)),
+                 label: "key \(name) \(down ? "down" : "up")")
+        }
+        pressModifiers(flags, down: false)
+    }
+
     private var displayBounds: CGRect { frame.current }
     /// Where the pointer is. macOS applies a posted move a moment later, so just after one, trust what was posted;
     /// otherwise a tap's click could land where the pointer used to be.
@@ -153,7 +167,7 @@ final class InputController: @unchecked Sendable {
             : held.contains(CGMouseButton.right.rawValue) ? .rightMouseDragged : .mouseMoved
         let button: CGMouseButton = type == .rightMouseDragged ? .right : .left
         post(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button),
-             flags: flags, label: "\(type == .mouseMoved ? "move" : "drag") \(Int(point.x)),\(Int(point.y))")
+             flags: flags.union(dragFlags), label: "\(type == .mouseMoved ? "move" : "drag") \(Int(point.x)),\(Int(point.y))")
         let now = ProcessInfo.processInfo.systemUptime
         lastMove = (now, point)
         if reporter == nil, now - lastCursorReport >= 1.0 / 30, bounds.width > 0, bounds.height > 0 {
@@ -176,6 +190,11 @@ final class InputController: @unchecked Sendable {
         } else {
             held.remove(button.rawValue)
         }
+        // ⌘, ⇧, ⌥ or ⌃ stays pressed from the click until the button comes up, so ⌥-drag copies as it does at the Mac.
+        if down, dragFlags.isEmpty {
+            dragFlags = flags
+            pressModifiers(flags, down: true)
+        }
         let type: CGEventType = switch (button, down) {
         case (.right, true): .rightMouseDown
         case (.right, false): .rightMouseUp
@@ -184,7 +203,38 @@ final class InputController: @unchecked Sendable {
         }
         let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)
         event?.setIntegerValueField(.mouseEventClickState, value: Int64(lastClick.count))
-        post(event, flags: flags, label: "\(button == .right ? "right" : "left") \(down ? "down" : "up") x\(lastClick.count)")
+        post(event, flags: flags.union(dragFlags), label: "\(button == .right ? "right" : "left") \(down ? "down" : "up") x\(lastClick.count)")
+        if held.isEmpty {
+            pressModifiers(dragFlags, down: false)
+            dragFlags = []
+        }
+    }
+
+    private var dragFlags: CGEventFlags = []
+
+    /// Presses or releases ⌘, ⇧, ⌥ and ⌃ themselves around a shortcut. Without the release, macOS takes them as
+    /// still held: the next tap on a Dock icon is then a ⌘-click, which shows the app in Finder.
+    private func pressModifiers(_ flags: CGEventFlags, down: Bool) {
+        var pressed: CGEventFlags = down ? [] : flags
+        for (flag, code) in Self.modifierKeys where flags.contains(flag) {
+            if down { pressed.insert(flag) } else { pressed.remove(flag) }
+            post(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down), flags: pressed,
+                 label: "modifier \(code) \(down ? "down" : "up")")
+        }
+    }
+
+    private static let modifierKeys: [(CGEventFlags, Int)] = [
+        (.maskCommand, kVK_Command), (.maskShift, kVK_Shift), (.maskAlternate, kVK_Option), (.maskControl, kVK_Control)
+    ]
+
+    /// The flags a real keyboard sends with these keys.
+    private static func ownFlags(_ code: CGKeyCode) -> CGEventFlags {
+        switch Int(code) {
+        case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow: [.maskSecondaryFn, .maskNumericPad]
+        case kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_ForwardDelete, kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6,
+             kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12: .maskSecondaryFn
+        default: []
+        }
     }
 
     private func releaseAll() {
@@ -214,7 +264,9 @@ final class InputController: @unchecked Sendable {
 
     private func post(_ event: CGEvent?, flags: CGEventFlags, label: String) {
         guard let event else { return }
-        if !flags.isEmpty { event.flags = flags }
+        // A new event starts with whatever macOS thinks is held. Only Caps Lock may come from there: anything else
+        // would turn a plain tap or key into a shortcut.
+        event.flags = event.flags.intersection([.maskAlphaShift, .maskNonCoalesced]).union(flags)
         if dryRun {
             print("input \(label)\(flags.isEmpty ? "" : " flags=\(flags.rawValue)")")
         } else {
