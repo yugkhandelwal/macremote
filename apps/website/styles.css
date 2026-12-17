@@ -265,13 +265,13 @@ kbd, .kc {
 .fx__tap.is-on { animation: tap 0.6s var(--ease); }
 @keyframes tap { 0% { opacity: 0.9; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.4); } }
 /* Keys sit in the phone's side rail (docs/images/phone-control.png, 800×369): two columns, rows 47 px apart. */
-.fx__key { position: absolute; width: 7.5%; height: 11.1%; border-radius: 6px; background: var(--signal); mix-blend-mode: screen; opacity: 0; transition: opacity 0.15s; }
+.fx__key { position: absolute; width: 7.83%; height: 14.29%; border-radius: 20% / 28%; background: var(--signal); mix-blend-mode: screen; opacity: 0; transition: opacity 0.15s; }
 .fx__key.is-on { opacity: 0.85; }
-.fx__key[data-k="type"] { left: 91.5%; top: 2.2%; }
-.fx__key[data-k="trackpad"] { left: 83.25%; top: 14.9%; }
-.fx__key[data-k="esc"] { left: 91.5%; top: 14.9%; }
-.fx__key[data-k="tab"] { left: 83.25%; top: 27.9%; }
-.fx__key[data-k="cmd"] { left: 83.25%; top: 40.65%; }
+.fx__key[data-k="type"] { left: 72.9%; top: 18.36%; width: 8.62%; }
+.fx__key[data-k="trackpad"] { left: 72.9%; top: 34.69%; width: 8.62%; }
+.fx__key[data-k="esc"] { left: 82.45%; top: 2.04%; }
+.fx__key[data-k="tab"] { left: 91.23%; top: 2.04%; }
+.fx__key[data-k="cmd"] { left: 72.9%; top: 67.34%; width: 8.62%; }
 .fx__toast { position: absolute; left: 50%; top: 8%; translate: -50% 0; padding: 0.6em 1em 0.45em; border-radius: 999px; background: rgba(28,28,30,0.92); color: #fff; font: 600 clamp(9px, 1.4vw, 14px)/1 var(--keys); white-space: nowrap; opacity: 0; transform: translateY(-6px); transition: opacity 0.25s, transform 0.35s var(--ease); }
 .fx__toast.is-on { opacity: 1; transform: none; }
 

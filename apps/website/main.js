@@ -325,7 +325,7 @@
       screen: 'The Mac’s desktop, live on the phone, with the keys in a rail at the side. Everything else is in the ••• menu.',
       pointer: 'Drag to move the pointer, tap to click. Trackpad moves it like a trackpad; Touch taps where you point.',
       keys: 'Modifier keys stay pressed for the next key or click: ⌘ then tab switches apps on the Mac.',
-      window: 'Pick a display or a single app window. Sharp shows every pixel on Wi-Fi; Fast trims delay on mobile data.',
+      window: 'Tap a desktop or a window to go there. Only This fills the phone with that one window.',
       files: 'Browse folders you share, save to Files or Photos, and upload from the phone.',
     };
     let run = 0;
@@ -358,9 +358,9 @@
       async pointer(id) {
         view.classList.add('is-faded');
         key('trackpad').classList.add('is-on');
-        moveCursor(52, 46);
+        moveCursor(40, 60);
         cursor.style.opacity = '1';
-        const pts = [[33, 36, 1], [36, 22, 0], [67, 22, 1], [70, 40, 1], [46, 58, 0], [31, 30, 1]];
+        const pts = [[16, 26, 1], [30, 22, 0], [34, 47, 1], [45, 51, 1], [38, 64, 0], [16, 33, 1]];
         while (id === run) {
           for (const [x, y, t] of pts) {
             if (id !== run) return;

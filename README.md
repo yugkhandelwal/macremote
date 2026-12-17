@@ -12,7 +12,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 </p>
 
 <p align="center">
-  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.1 for Mac</b></a>
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.2 for Mac</b></a>
   &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
@@ -39,7 +39,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 ## The phone
 
 <p align="center">
-  <img src="docs/images/phone-tour.png" width="820" alt="Three iPhone screens: pairing, choosing a display or window, and browsing shared files">
+  <img src="docs/images/phone-tour.png" width="820" alt="Four iPhone screens: pairing, the control panel, desktops and windows, and shared files">
 </p>
 
 The phone app is a web page you add to your Home Screen, so there's no App Store install. It opens from a copy saved on the phone, so it starts at once on a slow network, and it uses the same colours and status words as the Mac app. Turn the phone sideways for the full picture, with the keys in a rail at the side:
@@ -106,9 +106,11 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 | File | Version | For |
 | --- | --- | --- |
-| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.1 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.2 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
 
-**New in 0.9.1:** Desktops & Windows, to move between desktops and full-screen apps with a tap or a three-finger swipe; Mac Sound that keeps up on mobile data; and a new Tell Me When page. Switching desktops has only been tested with a stand-in so far. Update from 0.9.0 in **Settings**.
+**New in 0.9.2:** volume and brightness sliders on the phone that show the Mac's real levels, and sharper app icons. The phone app is redesigned: one control panel, an app drawer, pages that follow your finger, and text that follows the phone's text size. It opens at once, even on a slow network. If you run your own relay, deploy it again to get the new phone app. The redesign has been tested in a browser and a simulated iPhone.
+
+**New in 0.9.1:** Desktops & Windows, to move between desktops and full-screen apps with a tap or a three-finger swipe; Mac Sound that keeps up on mobile data; and a new Tell Me When page. Switching desktops has only been tested with a stand-in so far. Update from 0.9 in **Settings**.
 
 **New in 0.9.0:** Phone View, Tell Me When, Privacy Curtain, Open & Run, Mac Sound, several Macs on one phone, transfers that resume, updates inside the app, and steadier reconnecting. Some of these have only been tested with stand-ins so far; [docs/improvement-plan.md](docs/improvement-plan.md) lists which. Updating from 0.8.0 keeps your pairing.
 
