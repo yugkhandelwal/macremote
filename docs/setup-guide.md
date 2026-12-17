@@ -55,18 +55,19 @@ Your iPhone now connects to the Mac whenever you open the app and the Mac is rea
   - The **•••** button opens the menu:
     - The tiles at the top change the Mac's volume and brightness and control music. The menu stays open so you can tap them again. Brightness works on the Mac's own display and Apple displays.
     - **Copy from Mac** brings what's selected on the Mac to your phone, and **Paste to Mac** sends your phone's clipboard to the Mac.
-    - **Screen & Picture** shows a single window or another display, and sets the picture to Sharp or Fast.
+    - **Display** shows another display, and sets the picture to Sharp or Fast.
     - **Phone View** shows the buttons, lists and fields of the window in front at phone size.
     - **Files** opens folders you've shared. If the connection drops during a transfer, it continues when the phone is back, for up to 10 minutes.
     - **Tell Me When** watches part of the screen. Drag over it, choose **It changes** or **It stops changing**, and tap **Start Watching**. Allow notifications when asked, and you can close the app. On an iPhone, notifications need the Home Screen app. The Mac's menu bar shows that it's watching, with a way to stop.
     - **Open & Run** opens an app or runs a Shortcut.
-    - **Mac Sound** plays the Mac's sound on the phone. It uses about 90 MB an hour.
+    - **Listen** plays the Mac's sound on the phone. It uses about 90 MB an hour.
     - **Desktops & Windows** shows your desktops and full-screen apps as small maps. Tap one to go there, or tap a window to bring it up. Three fingers on the picture do it too: swipe left or right to move one along, up to see them all.
-    - **Privacy Curtain** covers the Mac's displays. When you disconnect, the Mac locks first, so you may need to be there to unlock it.
-    - **Switch Mac** lists the Macs this phone is paired with, and pairs another. All of them need the same relay address.
+    - **Hide Screen** (the Privacy Curtain) covers the Mac's displays. When you disconnect, the Mac locks first, so you may need to be there to unlock it.
+    - **Settings › Your Macs** lists the Macs this phone is paired with, and pairs another. All of them need the same relay address.
     - **Lock Mac** locks the Mac at once.
-    - **Hide Key Bar** gives the picture the whole screen.
-    - **Require Face ID** asks for Face ID before the phone connects, and again after 5 minutes away.
+    - **Settings › Key bar**, switched off, gives the picture the whole screen.
+    - **Settings › Face ID to connect** asks for Face ID before the phone connects, and again after 5 minutes away.
+    - **Settings › Gestures and keys** explains every gesture again.
     - **Disconnect** ends the session.
 - **While a phone is connected,** a banner at the top of the Mac's screen says so, with a **Disconnect** button. **⌃⌥⌘D** also disconnects it from anywhere.
 - **Shared folders:** on the Mac, click **Share… › Share a Folder…**. Phones can only see folders you share. You can also share the whole Mac; MacRemote warns you on both devices while it's shared.

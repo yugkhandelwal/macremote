@@ -171,8 +171,6 @@ So there is less to load, but no real gain in time.
 - **Reduce Motion:** nothing moves. **VoiceOver:** every control has a name in the browser's accessibility tree; VoiceOver itself wasn't run.
 - **iPhone simulator, Safari:** the drawer, its letters and search, swipe to download, and half to full height work.
 
-**Known gap:** text sizes are fixed, so the phone's larger-text setting changes nothing.
-
 **Needs a real iPhone:** 10 minutes of use for heat and battery, the feel of every gesture, and frames during motion.
 
 ### Refinement after phase 5
@@ -182,6 +180,15 @@ The panel became a control centre on a four-column grid, with upright sliders an
 Measured as in phase 5: no late frames, time to picture 1945 ms (was 1927), first paint 680 ms (was 644), 89 KB before the picture (was 88). The panel is 524 of 844 points.
 
 After trying it on a real iPhone: the panel's shapes were too wide, and a strip of the page stayed empty at the bottom. iOS gives a Home Screen app a page shorter than the screen by the status bar (812 of 874 points) unless the document is as tall as the screen, so it now is. Check layout as a Home Screen app, not only in Safari, where this doesn't show. The panel is now 559 of 844 points.
+
+### Weaknesses fixed after a review against common standards
+
+- **Start:** the saved copy opens first and is renewed behind it, whole and by version. First paint is 40–48 ms at any network delay; it was 648 ms at 300 ms and 4 s on a dead network. A new version takes over at once on the connect screen or on coming back to the app, otherwise at the next start.
+- **Text** follows the phone's text size, from 15 to 23 points. Nothing is cut off at the largest from 320 points wide.
+- **Pages** share one frame, one look and one set of insets. Full pages no longer turn light in light mode: they come from the dark panel and go back to it.
+- **Also:** slider edges and percentages, Try Again on errors, three steps before the first pairing, exact status words, Trackpad or Touch remembered, gestures in Settings, clearer names (Listen, Hide Screen, Display), and a phone-sized panel on tablets.
+
+iPhones don't let web pages vibrate, so sliders nudge at their ends instead.
 
 ## Risks
 

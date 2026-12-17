@@ -90,6 +90,7 @@ export function createWatch({ mac, screens, video, toast, onWatching }) {
     const { videoWidth, videoHeight } = video;
     if (!videoWidth) return;
     const ratio = videoWidth / videoHeight;
+    sheet.element.style.setProperty('--shape', ratio);
     const room = stage.getBoundingClientRect();
     // Room around it for the corners' dots.
     const width = Math.floor(Math.min(room.width - 12, (room.height - 20) * ratio));

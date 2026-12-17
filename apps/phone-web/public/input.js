@@ -51,7 +51,7 @@ const POINTER_MIN_PX = 22;
 const SETTLE_MS = 60;
 
 export function createControls({
-  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onSwipe = () => {}, onLean = () => {}, onPointer = () => {}, onKeys = () => {}
+  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onSwipe = () => {}, onLean = () => {}, onPointer = () => {}, onKeys = () => {}, touch = false
 }) {
   // Pinch zoom magnifies the picture on the phone only; the Mac's screen is unchanged.
   let zoom = { scale: 1, x: 0, y: 0 };
@@ -108,9 +108,17 @@ export function createControls({
     glide = requestAnimationFrame(step);
   }
 
+  function showPointerMode() {
+    const name = trackpad ? 'Trackpad' : 'Touch';
+    modeButton.querySelector('.name').textContent = name;
+    modeButton.querySelector('use').setAttribute('href', trackpad ? '#i-cursor' : '#i-hand');
+    modeButton.setAttribute('aria-label', `Pointer mode: ${name}`);
+  }
+
   let channel = null;
   let enabled = false;
-  let trackpad = true;
+  let trackpad = !touch;
+  if (touch) showPointerMode();
   const armed = new Set();
   const locked = new Set();
   let lastMod = { name: '', time: 0 };
@@ -605,10 +613,7 @@ export function createControls({
       sendKey(button.dataset.key);
     } else if (button === modeButton) {
       trackpad = !trackpad;
-      const name = trackpad ? 'Trackpad' : 'Touch';
-      modeButton.querySelector('.name').textContent = name;
-      modeButton.querySelector('use').setAttribute('href', trackpad ? '#i-cursor' : '#i-hand');
-      modeButton.setAttribute('aria-label', `Pointer mode: ${name}`);
+      showPointerMode();
       onPointer(trackpad);
     } else if (button.dataset.action === 'fn') {
       const on = button.getAttribute('aria-pressed') !== 'true';

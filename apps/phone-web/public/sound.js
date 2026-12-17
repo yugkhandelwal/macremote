@@ -92,7 +92,7 @@ export function createSound({ mac, openChannel, toast }) {
     try {
       await listen();
     } catch (error) {
-      if (on) off(error.name === 'NotAllowedError' ? 'Turn Mac Sound on again to hear your Mac' : 'This phone’s browser can’t play your Mac’s sound');
+      if (on) off(error.name === 'NotAllowedError' ? 'Tap Listen again to hear your Mac' : 'This phone’s browser can’t play your Mac’s sound');
     }
   }
 

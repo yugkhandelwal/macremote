@@ -29,7 +29,7 @@ export function createSender(send) {
 export function createLevels({ mac, toast, isOpen }) {
   const mute = document.querySelector('[data-media="mute"]');
   const levels = [...document.querySelectorAll('[data-level]')].map(box => ({
-    box, name: box.dataset.level, slider: box.querySelector('.level'), input: box.querySelector('input'), steps: box.querySelector('.steps'),
+    box, name: box.dataset.level, slider: box.querySelector('.level'), input: box.querySelector('input'), amount: box.querySelector('.amount'), steps: box.querySelector('.steps'),
     value: 0, held: false
   }));
   const volume = levels.find(level => level.name === 'volume');
@@ -55,8 +55,10 @@ export function createLevels({ mac, toast, isOpen }) {
   function draw(level, value) {
     level.value = value;
     level.slider.style.setProperty('--value', value);
-    level.input.value = Math.round(value * 100);
-    level.input.setAttribute('aria-valuetext', `${Math.round(value * 100)}%`);
+    const percent = Math.round(value * 100);
+    level.input.value = percent;
+    level.amount.textContent = `${percent}%`;
+    level.input.setAttribute('aria-valuetext', `${percent}%`);
   }
 
   function show(answer, justSet = []) {
@@ -99,7 +101,15 @@ export function createLevels({ mac, toast, isOpen }) {
     slider.addEventListener('pointermove', event => {
       if (event.pointerId !== start?.id) return;
       const value = dragged(start.value, start.y - event.clientY, slider.clientHeight);
-      if (value !== level.value) set(value);
+      if (value === level.value) return;
+      set(value);
+      // The end of the track: a tick where phones allow it, and a nudge everyone can see.
+      if (value === 0 || value === 1) {
+        navigator.vibrate?.(8);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          slider.animate({ scale: ['1', '0.97 1.035', '1'], transformOrigin: value ? '50% 100%' : '50% 0' }, { duration: 260, easing: 'ease-out' });
+        }
+      }
     });
     for (const type of ['pointerup', 'pointercancel']) {
       slider.addEventListener(type, event => {
@@ -127,6 +137,7 @@ export function createLevels({ mac, toast, isOpen }) {
       if (!mac.can('levels') || volume.slider.hidden) return false;
       const muted = mute.getAttribute('aria-pressed') !== 'true';
       showMuted(muted);
+      navigator.vibrate?.(8);
       send({ muted });
       return true;
     }

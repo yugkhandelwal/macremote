@@ -88,7 +88,7 @@ export function createScreens({ mac, toast }) {
       const { list: items, current } = await sources();
       if (!sheet.isOpen) return;
       const windows = items.filter(item => item.kind === 'window');
-      showContent(list, ...group('Display', items.filter(item => item.kind === 'display'), current),
+      showContent(list, ...group('Showing', items.filter(item => item.kind === 'display'), current),
         ...(mac.can('spaces') ? [] : group('One window', windows, current)));
       if (mac.can('spaces')) say('For one window by itself, choose Only This in Desktops & Windows.');
       else if (!windows.length) say('No other app windows are open on your Mac.');

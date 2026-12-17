@@ -42,7 +42,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
   <img src="docs/images/phone-tour.png" width="820" alt="Three iPhone screens: pairing, choosing a display or window, and browsing shared files">
 </p>
 
-The phone app is a web page you add to your Home Screen, so there's no App Store install. It follows the phone's light or dark setting and uses the same colours and status words as the Mac app. Turn the phone sideways for the full picture, with the keys in a rail at the side:
+The phone app is a web page you add to your Home Screen, so there's no App Store install. It opens from a copy saved on the phone, so it starts at once on a slow network, and it uses the same colours and status words as the Mac app. Turn the phone sideways for the full picture, with the keys in a rail at the side:
 
 <p align="center">
   <img src="docs/images/phone-control.png" width="720" alt="The phone in landscape showing the Mac's desktop, with the key rail on the right">

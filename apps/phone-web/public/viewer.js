@@ -143,7 +143,11 @@ const controls = createControls({
   },
   onLean: x => lean(x),
   onKeys: () => setAllKeys(!allKeys),
-  onPointer: trackpad => toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info'),
+  touch: localStorage.getItem('pointer') === 'touch',
+  onPointer(trackpad) {
+    localStorage.setItem('pointer', trackpad ? 'trackpad' : 'touch');
+    toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info');
+  },
   onZoom: scale => { zoomReset.hidden = scale === 1; },
   onMode: (control, why, message) => {
     viewOnly = !control;
@@ -189,6 +193,7 @@ document.querySelector('#settings').addEventListener('click', settings.open);
 document.querySelector('#settings-close').addEventListener('click', settings.close);
 const guide = createSheet(document.querySelector('#guide'), { onClosed: () => localStorage.setItem('guide', 'seen') });
 document.querySelector('#guide-close').addEventListener('click', guide.close);
+document.querySelector('#gestures').addEventListener('click', guide.open);
 
 /** Shows only the menu items that work right now. */
 function offerControl(control) {
@@ -326,7 +331,7 @@ const lock = createLock({ button: document.querySelector('#lock'), toast: (...me
 /** With the lock on, waits for Face ID (or the passcode) before connecting. */
 async function unlocked() {
   if (!lock.required || lock.unlocked) return;
-  show('Locked. Unlock to connect to your Mac.', false, { busy: false, state: 'off' });
+  show('Unlock to connect to your Mac.', false, { busy: false, state: 'off', word: 'Locked' });
   unlockButton.hidden = false;
   try {
     await new Promise(resolve => {
@@ -340,11 +345,21 @@ async function unlocked() {
 
 let toastTimer = null;
 const TOAST_ICONS = { done: 'check', error: 'warning', info: 'info' };
-/** `kind` is done, error or info. Errors stay longer: there's more to read. */
-function toast(message, kind = 'done') {
+/** `kind` is done, error or info. Errors stay longer: there's more to read. With `retry`, they carry a button for it. */
+function toast(message, kind = 'done', retry = null) {
   const text = document.createElement('span');
   text.textContent = message;
-  showToast(kind, icon(TOAST_ICONS[kind]), text);
+  const parts = [icon(TOAST_ICONS[kind]), text];
+  if (retry) {
+    const again = document.createElement('button');
+    again.textContent = 'Try Again';
+    again.addEventListener('click', () => {
+      hideToast();
+      retry();
+    });
+    parts.push(again);
+  }
+  showToast(kind, ...parts);
 }
 
 /** One capsule: while it's up, new words take the old ones' place and it changes its width to fit. */
@@ -361,11 +376,15 @@ function showToast(kind, ...parts) {
     for (const part of parts) part.animate({ opacity: [0, 1] }, motion);
   }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastLine.classList.add('leaving');
-    toastTimer = setTimeout(() => { toastLine.hidden = true; }, 200);
-  }, kind === 'error' ? 4000 : 2500);
+  toastTimer = setTimeout(hideToast, kind === 'error' ? 10000 : 2500);
 }
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastLine.classList.add('leaving');
+  toastTimer = setTimeout(() => { toastLine.hidden = true; }, 200);
+}
+// An error can be put away once it's read.
+toastLine.addEventListener('click', event => { if (!event.target.closest('button')) hideToast(); });
 
 /** Where the person is among the Mac's desktops: a dot for each, the current one long, and its name once it's known. */
 function showPlace(place) {
@@ -484,9 +503,10 @@ navigator.connection?.addEventListener?.('change', nudge);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return lock.noteHidden();
   lock.noteVisible();
+  returnedAt = performance.now();
   // Back after a long time away with the lock on: end the session; it asks for Face ID before reconnecting.
   if (lock.required && !lock.unlocked) {
-    show('Locked. Unlock to connect to your Mac.', false, { state: 'off' });
+    show('Unlock to connect to your Mac.', false, { state: 'off', word: 'Locked' });
     peer?.close();
   }
   stallReset = true;
@@ -505,10 +525,18 @@ async function deployedVersion() {
 }
 const loadedVersion = deployedVersion();
 async function reloadIfUpdated() {
+  // The saved copy opens the page, so that's what has to be renewed first; its answer comes as a message.
+  const worker = navigator.serviceWorker?.controller;
+  if (worker) return worker.postMessage('check');
   const [loaded, now] = await Promise.all([loadedVersion, deployedVersion()]);
   if (loaded && now && loaded !== now) location.reload();
 }
 setInterval(() => { if (!panel.hidden) reloadIfUpdated(); }, 5 * 60 * 1000);
+let returnedAt = performance.now();
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  // Never in the middle of using the Mac: only before the picture is up, or on coming back to the app.
+  if (data === 'updated' && !pairingNow && (!panel.hidden || performance.now() - returnedAt < 5000)) location.reload();
+});
 
 /** An error the user has to act on; the page stops retrying. */
 class Stop extends Error {}
@@ -606,14 +634,17 @@ function reveal() {
 }
 
 /** The status words shared with the Mac app (apps/mac-agent/DESIGN.md), always shown with a symbol. */
+const NOT_PAIRED = 'Not paired';
+const steps = document.querySelector('#steps');
 const STATE_WORDS = { ready: 'Ready', connecting: 'Connecting…', connected: 'Connected', off: 'Off', attention: 'Needs attention' };
 
 /** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected.
     `state` picks the status word: still working means Connecting…, otherwise the person has something to do.
-    `now` shows it even while the last picture is being held for a quick reconnect. */
-function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention', now = !!trouble } = {}) {
+    `word` says it more exactly than the state's own word. `now` shows it even while the last picture is being held for a
+    quick reconnect. */
+function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention', word = STATE_WORDS[state], now = !!trouble } = {}) {
   if (resuming && state === 'connecting' && !now) {
-    heldMessage = [message, offerScan, { busy, state }];
+    heldMessage = [message, offerScan, { busy, state, word }];
     return;
   }
   // Nothing to hold on to any more: put the key bar and zoom away too.
@@ -624,7 +655,9 @@ function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'c
   panel.classList.remove('leaving');
   panel.hidden = false;
   panel.dataset.state = state;
-  stateWord.textContent = STATE_WORDS[state];
+  stateWord.textContent = panel.dataset.word = word;
+  // The first time, what to do comes as steps instead of a sentence.
+  steps.hidden = !(status.hidden = word === NOT_PAIRED);
   pairCodeLine.hidden = true;
   statsLine.hidden = true;
   topbar.hidden = true;
@@ -981,7 +1014,8 @@ async function main() {
   const pairing = await loadPairing();
   await macs.use(pairing ?? null);
   if (!pairing) {
-    show(macs.others ? 'Choose a Mac, or pair a new one.' : 'Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true, { state: 'off' });
+    show(macs.others ? 'Choose a Mac, or pair a new one.' : 'Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true,
+      { state: 'off', word: macs.others ? 'Not connected' : NOT_PAIRED });
     return;
   }
   let failures = 0;
@@ -1015,7 +1049,7 @@ async function main() {
     if (stopped || endedByMac) {
       files.now?.close();
       screens.detach();
-      show(stopped ? 'You disconnected from your Mac.' : endMessage(), false, { busy: false, state: 'off' });
+      show(stopped ? 'You disconnected from your Mac.' : endMessage(), false, { busy: false, state: 'off', word: stopped ? 'Disconnected' : undefined });
       button.textContent = 'Connect';
       button.hidden = false;
       return;
@@ -1039,7 +1073,7 @@ addEventListener('pagehide', () => {
   room?.send({ t: 'bye' });
 });
 
-// An offline copy of the page, so it opens at once and can say what's wrong when there's no network.
+// A saved copy of the page, so it opens at once on any network, or none.
 navigator.serviceWorker?.register('/sw.js').catch(() => {});
 
 main();

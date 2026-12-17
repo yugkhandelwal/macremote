@@ -162,6 +162,11 @@
     <div class="message">
       <h1 id="state"><span class="spinner" aria-hidden="true"></span><span class="symbol" aria-hidden="true"></span><span id="state-word">Connecting…</span></h1>
       <p id="status" role="status">Loading…</p>
+      <ol id="steps" hidden>
+        <li><span><strong>Open MacRemote</strong> on your Mac</span></li>
+        <li><span>Click <strong>Pair a Phone</strong></span></li>
+        <li><span><strong>Scan the code</strong> with the button below</span></li>
+      </ol>
       <p id="pair-code" hidden><span class="label">Check that your Mac shows</span><span id="pair-digits"></span></p>
     </div>
     <div class="actions">
@@ -201,12 +206,12 @@
             <button id="copy" aria-label="Copy what's selected on the Mac"><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></span><span class="name">Copy</span></button>
             <button id="paste" aria-label="Paste what's copied on this phone"><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg></span><span class="name">Paste</span></button>
           </div>
-          <button id="sound" role="switch" aria-checked="false" aria-label="Mac Sound" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-audio"/></svg></span><span class="name">Sound</span></button>
-          <button id="curtain" role="switch" aria-checked="false" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-curtain"/></svg></span><span class="name">Curtain</span></button>
+          <button id="sound" role="switch" aria-checked="false" aria-label="Listen to your Mac on this phone" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-audio"/></svg></span><span class="name">Listen</span></button>
+          <button id="curtain" role="switch" aria-checked="false" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-curtain"/></svg></span><span class="name">Hide Screen</span></button>
         </div>
         <div id="levels" hidden>
         <div data-level="brightness">
-          <div class="level" data-own-drag hidden><i></i><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><input type="range" min="0" max="100" aria-label="Brightness" aria-orientation="vertical"></div>
+          <div class="level" data-own-drag hidden><i></i><b class="amount" aria-hidden="true"></b><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><input type="range" min="0" max="100" aria-label="Brightness" aria-orientation="vertical"></div>
           <div class="steps" role="group" aria-label="Brightness">
             <button data-media="brightness-up" aria-label="Brightness up"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
             <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
@@ -214,7 +219,7 @@
           </div>
         </div>
         <div data-level="volume">
-          <div class="level" data-own-drag hidden><i></i><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg><input type="range" min="0" max="100" aria-label="Volume" aria-orientation="vertical"></div>
+          <div class="level" data-own-drag hidden><i></i><b class="amount" aria-hidden="true"></b><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg><input type="range" min="0" max="100" aria-label="Volume" aria-orientation="vertical"></div>
           <div class="steps" role="group" aria-label="Volume">
             <button data-media="volume-up" aria-label="Volume up"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
             <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
@@ -239,14 +244,14 @@
         <button id="files" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="name">Files</span></button>
         <button id="view" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-phone-view"/></svg></span><span class="name">Phone View</span></button>
         <button id="watch" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="name">Tell Me When</span><span class="state" id="watch-state" hidden>On</span></button>
-        <button id="screens" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></span><span class="name">Picture</span></button>
+        <button id="screens" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></span><span class="name">Display</span></button>
         <button id="settings" data-page><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="name">Settings</span></button>
         <button id="lock-mac" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="name">Lock Mac</span></button>
       </div>
       <button id="disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="name">Disconnect</span></button>
     </div>
   </section>
-  <section id="settings-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+  <section id="settings-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Settings" hidden>
     <header data-drag>
       <span class="grabber" aria-hidden="true"></span>
       <button class="round" data-back aria-label="Back to control panel"><svg class="icon"><use href="#i-back"/></svg></button>
@@ -260,13 +265,14 @@
     <p class="note" id="lock-note">With Face ID on, this phone asks for it before it connects to your Mac.</p>
     <div class="menu-group">
       <button id="macs"><svg class="icon"><use href="#i-display"/></svg><span class="name">Your Macs</span><span class="state" id="mac-now"></span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
+      <button id="gestures"><svg class="icon"><use href="#i-hand"/></svg><span class="name">Gestures and keys</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
     </div>
   </section>
-  <section id="screens-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Picture" hidden>
+  <section id="screens-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Display" hidden>
     <header data-drag>
       <span class="grabber" aria-hidden="true"></span>
       <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
-      <h2>Picture</h2>
+      <h2>Display</h2>
       <button id="screens-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <div id="screens-list"></div>
@@ -300,7 +306,7 @@
       <button id="macs-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <ul id="macs-list" class="choices"></ul>
-    <ul class="choices plain"><li><button id="macs-add" class="entry"><span class="name">Pair Another Mac</span><span class="detail">Scan the code MacRemote shows on that Mac</span></button></li></ul>
+    <ul class="choices plain"><li><button id="macs-add" class="entry"><svg class="icon"><use href="#i-plus"/></svg><span class="name">Pair Another Mac</span><span class="detail">Scan the code MacRemote shows on that Mac</span></button></li></ul>
   </section>
   <section id="actions-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Open and run" hidden>
     <header data-drag>
@@ -338,7 +344,8 @@
     </div>
     <div id="watch-panel">
       <div class="watch-what"><p id="watch-help">Drag over the part to watch. Move it, or pull a corner to fit.</p><button id="watch-whole" disabled>Whole picture</button></div>
-      <div id="watch-goal" class="segments" role="group" aria-label="Tell me when">
+      <h3 id="watch-when">Tell me when</h3>
+      <div id="watch-goal" class="segments" role="group" aria-labelledby="watch-when">
         <button data-goal="change" aria-pressed="true">It changes</button>
         <button data-goal="still" aria-pressed="false">It stops changing</button>
       </div>
@@ -376,10 +383,11 @@
     <div id="files-end" aria-hidden="true"></div>
     <input id="files-pick" type="file" multiple hidden>
   </section>
-  <section id="guide" class="sheet" role="dialog" aria-modal="true" aria-label="Gestures" hidden>
+  <section id="guide" class="sheet" role="dialog" aria-modal="true" aria-label="Gestures and keys" hidden>
     <header data-drag>
       <span class="grabber" aria-hidden="true"></span>
-      <h2>Gestures</h2>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Gestures and keys</h2>
       <button id="guide-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <ul class="gestures">

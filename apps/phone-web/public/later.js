@@ -37,15 +37,16 @@ export function createLater({ mac, toast }) {
           throw error;
         })
       };
-      button.addEventListener('click', async () => {
+      const show = async () => {
         if (!page.now) button.setAttribute('aria-busy', 'true');
         try {
           (await page.get()).open();
         } catch {
-          toast('That page didn’t load. Check your connection and try again.', 'error');
+          toast('That page didn’t load. Check your connection.', 'error', show);
         }
         button.removeAttribute('aria-busy');
-      });
+      };
+      button.addEventListener('click', show);
       if (ability) mac.onChange(() => { button.hidden = !mac.can(ability); });
       pages.push(page);
       return page;
