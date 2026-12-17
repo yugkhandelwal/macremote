@@ -1,6 +1,6 @@
 # Phone app: interface and motion plan
 
-17 December 2026, for 0.9.1. Phases 1 to 3 are built on the `pwa-motion` branch, live on the relay and in Mac app 0.9.2 (not a public release yet). Phases 4 and 5 are built on the same branch and not deployed yet; what needs a real iPhone is still to do. Every feature stays; some move to a better place.
+17 December 2026, for 0.9.1. Phases 1 to 3 are built on the `pwa-motion` branch, live on the relay and in Mac app 0.9.2 (not a public release yet). Phases 4 and 5, and the refinement after them, are on the same branch and live on the relay since 17 December 2026; what needs a real iPhone is still to do. Every feature stays; some move to a better place.
 
 ## How it was checked
 
