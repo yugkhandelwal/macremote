@@ -29,6 +29,13 @@ Run the Xcode build with `MACREMOTE_SHARE_TEST=1`. It uses its own settings and 
 - [ ] Tap, drag, scroll, type, Copy and Paste.
 - [ ] **Screen:** switch to a window, move and resize it on the Mac and check that the phone follows, then close it and check that the phone returns to the display.
 - [ ] Download a file and upload a photo.
+- [ ] **Phone View:** use it in Finder, Safari and one other app. Keep it only if it beats zooming.
+- [ ] **Privacy Curtain:** the Mac's displays go black, the phone still sees the real screen and no curtain, and disconnecting locks the Mac. Try it with two displays.
+- [ ] **Tell Me When:** start a watch, close the phone app, change that part of the screen, and check that the notification arrives.
+- [ ] **Open & Run:** open an app, run a Shortcut, lock the Mac.
+- [ ] **Mac Sound:** play music, with the phone's silent switch on and off, and after a phone call.
+- [ ] Switch to mobile data during a large download and a large upload. Both finish.
+- [ ] Update from the previous version in **Settings**. Permissions and pairings stay.
 - [ ] Restart the Mac. MacRemote opens at login with remote access on, and the phone connects without touching the Mac.
 - [ ] Leave a session open for an hour. Check the picture and input still respond, and note the Mac's CPU and memory in Activity Monitor.
 - [ ] Record the macOS, iOS and Safari versions in `docs/test-matrix.md`.

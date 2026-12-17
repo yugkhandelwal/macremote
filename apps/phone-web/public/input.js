@@ -10,10 +10,46 @@ const MAX_ZOOM = 4;
 const PINCH_PX = 24;
 // Scrolling glides on after the fingers lift, slowing by this much each frame.
 const GLIDE_FRICTION = 0.92;
+// In Touch mode a second tap this soon and this near lands exactly on the first, so the Mac sees a double-click.
+const DOUBLE_TAP_MS = 450;
+const DOUBLE_TAP_PX = 24;
+// Tapping a modifier twice this fast keeps it on.
+const LOCK_MS = 350;
+const REPEAT_DELAY_MS = 400;
+const REPEAT_EVERY_MS = 60;
+// The Mac takes at most 256 characters in one message.
+const TEXT_PIECE = 200;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+// With ⌘, ⌃ or ⌥ the Mac needs the key itself, not the character it types: ⌘? is ⇧⌘/ on a US keyboard.
+const SHIFTED = {
+  '~': '`', '!': '1', '@': '2', '#': '3', $: '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
+  _: '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/'
+};
+
+/** The key to press for a typed character, and whether it needs Shift. */
+export function keyFor(character) {
+  if (Object.hasOwn(SHIFTED, character)) return { key: SHIFTED[character], mods: ['shift'] };
+  return { key: character.toLowerCase(), mods: [] };
+}
+
+/** Cuts text into pieces the Mac accepts, never through the middle of a character or emoji. */
+export function textPieces(text, size = TEXT_PIECE) {
+  const characters = globalThis.Intl?.Segmenter
+    ? [...new Intl.Segmenter().segment(text)].map(part => part.segment) : [...text];
+  const pieces = [];
+  for (let start = 0; start < characters.length; start += size) pieces.push(characters.slice(start, start + size).join(''));
+  return pieces;
+}
+
+const ARROW = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 23'%3E%3Cpath d='M1.5 1.5v16.5l3.900-3.600 2.600 6.300 3-1.200-2.600-6.200h5.400z' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E";
+// On a phone the Mac's pointer would be about 5 pixels tall. Never draw it smaller than this.
+const POINTER_MIN_PX = 22;
+// When the finger rests, the final position is sent once more on the channel that can't lose it.
+const SETTLE_MS = 60;
+
 export function createControls({
-  video, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}
+  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onPointer = () => {}
 }) {
   // Pinch zoom magnifies the picture on the phone only; the Mac's screen is unchanged.
   let zoom = { scale: 1, x: 0, y: 0 };
@@ -28,6 +64,7 @@ export function createControls({
     };
     video.style.transform = zoom.scale === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
     onZoom(zoom.scale);
+    drawPointer();
   }
 
   /** A ring where a tap or click landed, so it's clear the tap counted. */
@@ -73,10 +110,102 @@ export function createControls({
   let enabled = false;
   let trackpad = true;
   const armed = new Set();
+  const locked = new Set();
+  let lastMod = { name: '', time: 0 };
+  let lastTap = null;
   const touches = new Map();
   let gesture = null;
   let pending = { dx: 0, dy: 0, sx: 0, sy: 0, to: null };
   let frameQueued = false;
+
+  // MARK: Pointer
+  // The phone owns the pointer while a finger moves it: it draws it at once and tells the Mac where it is, as
+  // numbered positions on a channel that never waits for lost ones. The Mac reports the pointer too (someone may
+  // use its own mouse), with the number of the last position it applied; a report that's behind is ignored.
+  const pointer = { on: false, known: false, x: 0.5, y: 0.5, number: 0, unsent: false, unsettled: false };
+  let lossy = null;
+  let shape = { width: 17, height: 23, hotX: 1, hotY: 1 };
+  let settleTimer = null;
+
+  function usePointer(on) {
+    pointer.on = on;
+    pointer.known = false;
+    pointer.number = 0; // the Mac counts afresh each time it allows control
+    pointer.unsent = pointer.unsettled = false;
+    clearTimeout(settleTimer);
+    lossy = on ? openPointerChannel() : null;
+    if (on) {
+      pointerImage.src = ARROW;
+      shape = { width: 17, height: 23, hotX: 1, hotY: 1 };
+      send({ t: 'pointer', v: true });
+    }
+    drawPointer();
+  }
+
+  function drawPointer() {
+    if (!pointerImage) return;
+    const inside = pointer.x >= 0 && pointer.x <= 1 && pointer.y >= 0 && pointer.y <= 1;
+    pointerImage.hidden = !(pointer.on && pointer.known && inside && video.videoWidth);
+    if (pointerImage.hidden) return;
+    const box = content();
+    const origin = video.parentElement.getBoundingClientRect();
+    // The picture is usually two pixels to a point; with Fast it's one, and then the minimum size applies anyway.
+    const scale = Math.max(POINTER_MIN_PX / shape.height, box.width / (video.videoWidth / 2));
+    pointerImage.style.width = `${shape.width * scale}px`;
+    pointerImage.style.height = `${shape.height * scale}px`;
+    pointerImage.style.transform = `translate(${box.left - origin.left + pointer.x * box.width - shape.hotX * scale}px, ${
+      box.top - origin.top + pointer.y * box.height - shape.hotY * scale}px)`;
+  }
+  // The key bar, the keyboard and turning the phone all resize the picture.
+  new ResizeObserver(drawPointer).observe(video);
+  video.addEventListener('resize', drawPointer);
+
+  function placePointer(x, y) {
+    const clamp = value => Math.min(1, Math.max(0, value));
+    pointer.x = clamp(x);
+    pointer.y = clamp(y);
+    pointer.known = pointer.unsent = pointer.unsettled = true;
+    followCursor(pointer.x, pointer.y, true);
+    drawPointer();
+    queue();
+  }
+
+  /** Sends where the pointer is. `sure` uses the channel that can't lose it: before a click, or at rest. */
+  function sendPointer(sure) {
+    pointer.unsent = false;
+    const message = { t: 'moveTo', x: +pointer.x.toFixed(5), y: +pointer.y.toFixed(5), n: ++pointer.number };
+    clearTimeout(settleTimer);
+    if (sure || lossy?.readyState !== 'open') {
+      pointer.unsettled = false;
+      return send(message);
+    }
+    if (!enabled) return;
+    lossy.send(JSON.stringify(message));
+    counts.sent++;
+    settleTimer = setTimeout(() => { if (pointer.unsettled) sendPointer(true); }, SETTLE_MS);
+  }
+
+  function hearPointer({ x, y, n }) {
+    if (!pointer.on) return followCursor(x, y);
+    // Not there yet: the phone is ahead of this report.
+    if (pointer.unsent || !(n >= pointer.number)) return;
+    pointer.x = x;
+    pointer.y = y;
+    pointer.known = true;
+    followCursor(x, y);
+    drawPointer();
+  }
+
+  function showPointerShape({ png, w, h, x, y }) {
+    if (typeof png !== 'string' || ![w, h, x, y].every(Number.isFinite) || w <= 0 || h <= 0) return;
+    const next = new Image();
+    next.onload = () => {
+      shape = { width: w, height: h, hotX: x, hotY: y };
+      pointerImage.src = next.src;
+      drawPointer();
+    };
+    next.src = `data:image/png;base64,${png}`;
+  }
 
   // Counted for the stats sent to the Mac, so a lost input path can be found.
   const counts = { sent: 0, skipped: 0 };
@@ -91,9 +220,33 @@ export function createControls({
 
   function takeMods() {
     const mods = [...armed];
-    armed.clear();
-    for (const button of toolbar.querySelectorAll('[data-mod]')) button.setAttribute('aria-pressed', 'false');
+    for (const mod of mods) if (!locked.has(mod)) armed.delete(mod);
+    showMods();
     return mods;
+  }
+
+  function showMods() {
+    for (const button of toolbar.querySelectorAll('[data-mod]')) {
+      button.setAttribute('aria-pressed', String(armed.has(button.dataset.mod)));
+      button.classList.toggle('locked', locked.has(button.dataset.mod));
+    }
+  }
+
+  /** One tap uses a modifier for the next key or click; a quick second tap keeps it on until tapped again. */
+  function tapMod(name) {
+    const now = performance.now();
+    const again = lastMod.name === name && now - lastMod.time < LOCK_MS;
+    lastMod = { name, time: now };
+    if (locked.has(name)) {
+      locked.delete(name);
+      armed.delete(name);
+      lastMod.time = 0;
+    } else if (again && armed.has(name)) {
+      locked.add(name);
+    } else if (!armed.delete(name)) {
+      armed.add(name);
+    }
+    showMods();
   }
 
   // Coalesce movement to one message per frame.
@@ -102,6 +255,7 @@ export function createControls({
     frameQueued = true;
     requestAnimationFrame(() => {
       frameQueued = false;
+      if (pointer.unsent) sendPointer(false);
       if (pending.to) send({ t: 'moveTo', ...pending.to });
       if (pending.dx || pending.dy) send({ t: 'move', dx: +pending.dx.toFixed(5), dy: +pending.dy.toFixed(5) });
       if (pending.sx || pending.sy) send({ t: 'scroll', dx: Math.round(pending.sx), dy: Math.round(pending.sy) });
@@ -110,6 +264,7 @@ export function createControls({
   }
 
   function flush() {
+    if (pointer.on && (pointer.unsent || pointer.unsettled)) sendPointer(true);
     if (pending.to) send({ t: 'moveTo', ...pending.to });
     if (pending.dx || pending.dy) send({ t: 'move', dx: pending.dx, dy: pending.dy });
     pending = { ...pending, dx: 0, dy: 0, to: null };
@@ -131,13 +286,17 @@ export function createControls({
   }
 
   function moveTo(x, y) {
+    if (pointer.on) {
+      const at = position(x, y);
+      return placePointer(at.x, at.y);
+    }
     pending.to = position(x, y);
     queue();
   }
 
   /** While zoomed in, pans so the Mac's pointer (0–1 within the picture) stays in view. */
-  function followCursor(x, y) {
-    if (zoom.scale === 1 || gesture || typeof x !== 'number' || typeof y !== 'number') return;
+  function followCursor(x, y, moving = false) {
+    if (zoom.scale === 1 || (gesture && !(moving && trackpad)) || typeof x !== 'number' || typeof y !== 'number') return;
     const width = video.offsetWidth;
     const height = video.offsetHeight;
     const fit = Math.min(width / (video.videoWidth || 1), height / (video.videoHeight || 1));
@@ -191,6 +350,7 @@ export function createControls({
       clearTimeout(gesture.hold);
       if (touches.size === 2) {
         gesture.pinch = { distance: spread(), centre: centre(), zoom: { ...zoom }, zooming: false };
+        scrollSamples = [];
       }
     }
   }
@@ -203,7 +363,7 @@ export function createControls({
     const dx = now.x - gesture.last.x;
     const dy = now.y - gesture.last.y;
     gesture.last = now;
-    if (Math.hypot(now.x - gesture.startX, now.y - gesture.startY) > SLOP_PX && touches.size === 1) gesture.moved = true;
+    if (Math.hypot(now.x - gesture.startX, now.y - gesture.startY) > SLOP_PX && gesture.maxTouches === 1) gesture.moved = true;
     if (touches.size === 2 && gesture.pinch) {
       const pinch = gesture.pinch;
       if (!pinch.zooming && Math.abs(spread() - pinch.distance) > PINCH_PX) pinch.zooming = true;
@@ -218,7 +378,12 @@ export function createControls({
       }
     }
     if (touches.size >= 2) {
-      if (Math.abs(dx) + Math.abs(dy) > 0.5) gesture.moved = true;
+      // Two fingers never land perfectly still. Until they've really travelled, it may still be a right-click.
+      if (!gesture.scrolling) {
+        const from = gesture.pinch?.centre ?? now;
+        if (Math.hypot(now.x - from.x, now.y - from.y) <= SLOP_PX) return;
+        gesture.scrolling = gesture.moved = true;
+      }
       pending.sx += dx * SCROLL_GAIN;
       pending.sy += dy * SCROLL_GAIN;
       scrollSamples.push({ time: performance.now(), dx: dx * SCROLL_GAIN, dy: dy * SCROLL_GAIN });
@@ -231,7 +396,8 @@ export function createControls({
     if (trackpad) {
       const speed = Math.hypot(dx, dy);
       const gain = 1.3 * (1 + Math.min(2.5, speed / 12));
-      const width = content().width;
+      const { width, height } = content();
+      if (pointer.on && pointer.known) return placePointer(pointer.x + dx * gain / width, pointer.y + dy * gain / height);
       pending.dx += (dx * gain) / width;
       pending.dy += (dy * gain) / width;
       queue();
@@ -262,7 +428,15 @@ export function createControls({
       send({ t: 'click', b: 2, mods: takeMods() });
       ripple(finished.startX, finished.startY, true);
     } else if (finished.maxTouches === 1 && !finished.moved && quick) {
-      if (!trackpad) moveTo(finished.startX, finished.startY), flush();
+      const tap = { x: finished.startX, y: finished.startY, time: performance.now() };
+      if (!trackpad) {
+        const second = lastTap && tap.time - lastTap.time < DOUBLE_TAP_MS
+          && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_TAP_PX;
+        if (second) tap.x = lastTap.x, tap.y = lastTap.y;
+        moveTo(tap.x, tap.y);
+        flush();
+      }
+      lastTap = tap;
       send({ t: 'click', b: 0, mods: takeMods() });
       ripple(finished.startX, finished.startY);
     } else if (finished.maxTouches >= 2 && finished.moved && !finished.pinch?.zooming) {
@@ -281,6 +455,10 @@ export function createControls({
 
   function sendKey(key, extra = []) {
     send({ t: 'key', k: key, mods: [...new Set([...takeMods(), ...extra])] });
+  }
+
+  function sendText(text) {
+    for (const piece of textPieces(text)) send({ t: 'text', s: piece });
   }
 
   // Typing: a hidden field brings up the phone keyboard and its edits are forwarded to the Mac.
@@ -311,25 +489,28 @@ export function createControls({
     if (event.inputType === 'insertCompositionText') return;
     event.preventDefault();
     if (!enabled) return;
-    if (event.inputType === 'insertText' || event.inputType === 'insertReplacementText' || event.inputType === 'insertFromPaste') {
+    if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') {
+      sendOnce('Enter');
+    } else if (event.inputType.startsWith('insert')) {
+      // Typing, autocorrect, paste and dictation each have their own input type; all of them carry the text.
       const text = event.data ?? event.dataTransfer?.getData('text/plain') ?? '';
       if (!text) return;
       if (text === '\n') return sendOnce('Enter');
-      if (armed.size && text.length === 1) sendKey(text.toLowerCase());
-      else send({ t: 'text', s: text.slice(0, 256) });
+      if (armed.size && text.length === 1) {
+        const { key, mods } = keyFor(text);
+        sendKey(key, mods);
+      } else sendText(text);
     } else if (event.inputType.startsWith('deleteContentBackward') || event.inputType === 'deleteWordBackward') {
       sendOnce('Backspace');
     } else if (event.inputType === 'deleteContentForward') {
       sendKey('Delete');
-    } else if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') {
-      sendOnce('Enter');
     }
   });
   let composing = false;
   keyboardInput.addEventListener('compositionstart', () => { composing = true; });
   keyboardInput.addEventListener('compositionend', event => {
     composing = false;
-    if (enabled && event.data) send({ t: 'text', s: event.data.slice(0, 256) });
+    if (enabled && event.data) sendText(event.data);
     setTimeout(refill);
   });
   // Whatever happened, put the filler back so the next Backspace works too.
@@ -343,30 +524,58 @@ export function createControls({
       if (enabled) sendOnce(event.key);
     } else if (special.includes(event.key) || /^F\d{1,2}$/.test(event.key) || ((event.metaKey || event.ctrlKey) && event.key.length === 1)) {
       event.preventDefault();
-      sendKey(event.key.length === 1 ? event.key.toLowerCase() : event.key, mods);
+      if (event.key.length > 1) return sendKey(event.key, mods);
+      const pressed = keyFor(event.key);
+      sendKey(pressed.key, [...mods, ...pressed.mods]);
     }
   });
 
   // Tapping a key while typing mustn't move focus off the hidden field, or the phone keyboard would close.
   toolbar.addEventListener('pointerdown', event => {
-    if (event.target.closest('button') && document.activeElement === keyboardInput) event.preventDefault();
+    const button = event.target.closest('button');
+    if (button && document.activeElement === keyboardInput) event.preventDefault();
+    if (button && enabled && 'repeat' in button.dataset) startRepeat(button);
   });
+
+  // Holding an arrow or Backspace repeats it, with the same modifiers throughout.
+  let repeat = null;
+  let skipClick = null;
+  function startRepeat(button) {
+    stopRepeat();
+    skipClick = null;
+    repeat = setTimeout(() => {
+      const mods = takeMods();
+      skipClick = button;
+      const press = () => send({ t: 'key', k: button.dataset.key, mods });
+      press();
+      repeat = setInterval(press, REPEAT_EVERY_MS);
+    }, REPEAT_DELAY_MS);
+  }
+  function stopRepeat() {
+    clearTimeout(repeat);
+    clearInterval(repeat);
+    repeat = null;
+  }
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, stopRepeat);
+  addEventListener('blur', stopRepeat);
+  document.addEventListener('visibilitychange', stopRepeat);
+  toolbar.addEventListener('contextmenu', event => event.preventDefault());
 
   toolbar.addEventListener('click', event => {
     const button = event.target.closest('button');
+    if (button && button === skipClick) return void (skipClick = null);
     if (!button || (!enabled && button.dataset.action !== 'menu')) return;
     if (button.dataset.action === 'menu') {
       onMenu();
     } else if (button.dataset.mod) {
-      const on = !armed.has(button.dataset.mod);
-      on ? armed.add(button.dataset.mod) : armed.delete(button.dataset.mod);
-      button.setAttribute('aria-pressed', String(on));
+      tapMod(button.dataset.mod);
     } else if (button.dataset.key) {
       sendKey(button.dataset.key);
     } else if (button === modeButton) {
       trackpad = !trackpad;
       modeButton.textContent = trackpad ? 'Trackpad' : 'Touch';
       modeButton.setAttribute('aria-label', `Pointer mode: ${modeButton.textContent}`);
+      onPointer(trackpad);
     } else if (button.dataset.action === 'fn') {
       const on = button.getAttribute('aria-pressed') !== 'true';
       button.setAttribute('aria-pressed', String(on));
@@ -384,11 +593,14 @@ export function createControls({
   video.addEventListener('pointercancel', onCancel);
   video.addEventListener('contextmenu', event => enabled && event.preventDefault());
 
-  function setEnabled(value) {
+  /** `keepBar` leaves the key bar in place, unused, while the phone reconnects. */
+  function setEnabled(value, keepBar = false) {
     enabled = value;
+    if (!value) stopRepeat();
+    if (!value) keyboardInput.blur();
+    if (keepBar) return;
     toolbar.hidden = !value;
     document.body.classList.toggle('control', value);
-    if (!value) keyboardInput.blur();
   }
 
   return {
@@ -397,22 +609,31 @@ export function createControls({
       channel.onmessage = ({ data }) => {
         try {
           const message = JSON.parse(data);
-          if (message.t === 'cursor') return followCursor(message.x, message.y);
+          if (message.t === 'cursor') return hearPointer(message);
+          if (message.t === 'cursor-image') return showPointerShape(message);
           if (message.t === 'mode') {
             setEnabled(message.control === true);
-            onMode(message.control === true, message.why);
+            usePointer(message.control === true && message.pointer === true);
+            onMode(message.control === true, message.why, message);
           }
         } catch {}
       };
-      channel.onclose = () => setEnabled(false);
+      channel.onclose = () => { if (channel === dataChannel) setEnabled(false, true); };
     },
-    detach() {
+    /** With `hold`, the zoom and the key bar stay as they are, ready for the next connection. */
+    detach({ hold = false } = {}) {
       stopGlide();
       if (gesture?.dragging) send({ t: 'up', b: 0 });
       gesture = null;
       touches.clear();
-      applyZoom({ scale: 1, x: 0, y: 0 });
-      setEnabled(false);
+      if (!hold) {
+        applyZoom({ scale: 1, x: 0, y: 0 });
+        armed.clear();
+        locked.clear();
+        showMods();
+      }
+      setEnabled(false, hold);
+      usePointer(false);
       channel = null;
     },
     get enabled() { return enabled; },

@@ -191,10 +191,12 @@ private extension Unicode.GeneralCategory {
 
 struct PairedPhone: Codable, Equatable {
     let id: String
-    let name: String
+    var name: String
     let publicKey: String
-    let control: Bool
+    var control: Bool
     let pairedAt: Date
+    /// When it last connected. Missing in lists saved by versions before 0.9.
+    var lastConnected: Date? = nil
 }
 
 /// Phones the owner has approved. Removing one stops it connecting again.
@@ -217,6 +219,19 @@ final class PairedPhones {
         phones.removeAll { $0.id == phone.id }
         phones.append(phone)
         try save()
+    }
+
+    /// Replaces a phone's details, keeping its place in the list.
+    func update(_ phone: PairedPhone) throws {
+        guard let index = phones.firstIndex(where: { $0.id == phone.id }) else { return }
+        phones[index] = phone
+        try save()
+    }
+
+    func noteConnected(id: String) throws {
+        guard var phone = phones.first(where: { $0.id == id }) else { return }
+        phone.lastConnected = Date()
+        try update(phone)
     }
 
     func remove(id: String) throws {

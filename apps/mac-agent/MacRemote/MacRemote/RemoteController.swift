@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import IOKit.pwr_mgt
 import Network
+import ScreenCaptureKit
 import WebRTC
 
 /// Keeps this Mac reachable through the relay, pairs phones, and runs one signed session at a time.
@@ -16,7 +17,8 @@ final class RemoteController {
 
     /// What the window shows about the current session.
     struct SessionSummary: Equatable {
-        let phoneName: String
+        let phoneId: String
+        var phoneName: String
         var control: Bool
         let started: Date
         var showing: String
@@ -35,6 +37,18 @@ final class RemoteController {
     var onSession: (SessionSummary?) -> Void = { _ in }
     /// The paired phones or shared folders changed.
     var onListsChanged: () -> Void = {}
+    /// Why the relay can't be reached, or nil once it answers.
+    var onRelayProblem: (String?) -> Void = { _ in }
+    /// Something about watching the screen for a phone changed.
+    var onWatch: (Watcher.Watch?) -> Void = { _ in }
+
+    /// Why a session ended, as the phone is told. The phone stays disconnected only when a person chose that
+    /// or the session went unused; for anything else it reconnects by itself.
+    enum EndReason: String {
+        case stopped, off, idle, removed
+        case lost, access, replaced
+        case noDisplay = "no-display"
+    }
 
     enum State: Equatable { case off, connecting, ready, inSession(String) }
 
@@ -67,7 +81,16 @@ final class RemoteController {
     private var lastEncode = (frames: 0, seconds: 0.0)
     private(set) var state = State.off { didSet { onState(state) } }
 
+    private let parked = ParkedUploads()
+    private let curtain: Curtain
+    private let actions: MacActions
+    private let watcher = Watcher()
+    /// Runs out a short while after a lost connection, then locks the Mac and lifts the curtain.
+    private var curtainTask: Task<Void, Never>?
+
     init(server: URL, testMode: Bool) throws {
+        curtain = Curtain(testMode: testMode)
+        actions = MacActions(testMode: testMode)
         identity = try MacIdentity.loadOrCreate()
         if identity.isNew { log.record("Moved this Mac's key into the Secure Enclave. Phones paired before must pair again.") }
         self.server = server
@@ -143,15 +166,27 @@ final class RemoteController {
                     break
                 } catch {
                     if Task.isCancelled { break }
-                    onStatus("Can't reach the relay. Retrying… (\(error.localizedDescription))")
+                    // Reconnecting on purpose (a network change, waking up) isn't a problem to report.
+                    if !reconnectSoon {
+                        print("Can't reach the relay. Retrying… (\(error.localizedDescription))")
+                        onRelayProblem(error.localizedDescription)
+                    }
                 }
                 state = .connecting
                 if reconnectSoon {
                     reconnectSoon = false
                     delay = 1
                 }
-                try? await Task.sleep(for: .seconds(delay))
+                // Wait in short steps, so Try Now, waking up or a new network cuts a long wait short.
+                let until = Date().addingTimeInterval(delay)
                 delay = min(delay * 2, 30)
+                while Date() < until, !reconnectSoon, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                if reconnectSoon {
+                    reconnectSoon = false
+                    delay = 1
+                }
             }
         }
     }
@@ -159,7 +194,10 @@ final class RemoteController {
     func turnOff() {
         loop?.cancel()
         loop = nil
-        endSession(reason: "Remote access turned off")
+        stopWatching()
+        endSession(reason: "Remote access turned off", phoneReason: .off)
+        if curtain.isDown { lockAndLift() }
+        onRelayProblem(nil)
         relay?.close()
         relay = nil
         cancelPairing()
@@ -212,6 +250,7 @@ final class RemoteController {
             case "ready":
                 iceServers = (message["ice"] as? [[String: Any]]) ?? []
                 state = .ready
+                onRelayProblem(nil)
                 onStatus(identity.isNew && phones.phones.isEmpty
                     ? "This Mac's key is now kept in its Secure Enclave. Click Pair a Phone and scan the code again with your phone."
                     : phones.phones.isEmpty ? "Ready. Click Pair a Phone to add your phone." : "Ready for your phone")
@@ -255,7 +294,7 @@ final class RemoteController {
                 print("phone " + keys.compactMap { key in message[key].map { "\(key)=\($0)" } }.joined(separator: " "))
             }
         case "bye":
-            if session?.cid == cid { endSession(reason: "Your phone disconnected") }
+            if session?.cid == cid { endSession(reason: "Your phone disconnected", phoneReason: .stopped) }
         default:
             break
         }
@@ -334,10 +373,33 @@ final class RemoteController {
     }
 
     func removePhone(id: String) {
-        if session?.phone.id == id { endSession(reason: "Phone removed", phoneReason: "removed") }
+        if session?.phone.id == id { endSession(reason: "Phone removed", phoneReason: .removed) }
+        if watcher.current?.phoneId == id { stopWatching() }
         if let phone = phones.phones.first(where: { $0.id == id }) { log.record("Removed \(phone.name) (\(id.prefix(8))); it can no longer connect") }
         try? phones.remove(id: id)
         onState(state)
+        onListsChanged()
+    }
+
+    /// Renames a phone or changes what it may do. A connected phone whose access changed is sent away and comes
+    /// straight back with its new access, so no part of the old session can keep the old rights.
+    func updatePhone(id: String, name: String? = nil, control: Bool? = nil) throws {
+        guard let old = phones.phones.first(where: { $0.id == id }) else { return }
+        var phone = old
+        if let name { phone.name = DeviceKey.cleanName(name) }
+        if let control { phone.control = control }
+        guard phone != old else { return }
+        try phones.update(phone)
+        if phone.name != old.name { log.record("Renamed \(old.name) (\(id.prefix(8))) to \(phone.name)") }
+        if phone.control != old.control {
+            log.record("\(phone.name) (\(id.prefix(8))) \(phone.control ? "may now control this Mac" : "is now view only")")
+            if session?.phone.id == id { endSession(reason: "Access changed", phoneReason: .access) }
+            if !phone.control, watcher.current?.phoneId == id { stopWatching() }
+        } else if let session, session.phone.id == id {
+            session.phone.name = phone.name
+            session.summary?.phoneName = phone.name
+            onSession(session.summary)
+        }
         onListsChanged()
     }
 
@@ -371,28 +433,33 @@ final class RemoteController {
                 await reply(cid, ["t": "busy"])
                 return
             }
-            endSession(reason: nil)
+            endSession(reason: nil, phoneReason: .replaced)
         }
         let session = Session(phone: phone, cid: cid)
         self.session = session
+        curtainTask?.cancel()
         state = .inSession(phone.name)
         onStatus("\(phone.name) is connecting…")
         session.task = Task {
             do {
                 try await run(session, phoneNonce: phoneNonce)
-                if self.session === session { endSession(reason: "\(phone.name) disconnected") }
+                if self.session === session { endSession(reason: "Lost the connection to \(session.phone.name)") }
             } catch is IdleTimeout {
                 let minutes = Int((idleLimit / 60).rounded())
                 let span = minutes < 1 ? "\(Int(idleLimit)) seconds" : "\(minutes) minutes"
-                if self.session === session { endSession(reason: "Ended \(phone.name)'s session after \(span) without use", phoneReason: "idle") }
+                if self.session === session { endSession(reason: "Ended \(phone.name)'s session after \(span) without use", phoneReason: .idle) }
             } catch is CancellationError {
+            } catch CapabilityProbeError.noDisplay {
+                if self.session === session {
+                    endSession(reason: "\(phone.name) couldn't connect: this Mac has no display on. Its lid may be closed.", phoneReason: .noDisplay)
+                }
             } catch {
                 if self.session === session { endSession(reason: "Connection to \(phone.name) failed: \(error.localizedDescription)") }
             }
         }
     }
 
-    func endSession(reason: String?, phoneReason: String? = nil) {
+    func endSession(reason: String?, phoneReason: EndReason = .lost) {
         guard let session else { return }
         self.session = nil
         session.task?.cancel()
@@ -401,12 +468,115 @@ final class RemoteController {
         let minutes = Int(Date().timeIntervalSince(session.started) / 60)
         log.record("Session ended: \(session.phone.name), \(minutes) min. \(reason ?? "Replaced by a new connection from the same phone")")
         log.record("Input check: phone \(session.phoneInput.isEmpty ? "sent no stats" : session.phoneInput); Mac received \(session.link.received), applied \(session.link.applied)")
-        var ended: [String: Any] = ["t": "ended"]
-        if let phoneReason { ended["reason"] = phoneReason }
+        var ended: [String: Any] = ["t": "ended", "reason": phoneReason.rawValue]
+        if phoneReason == .idle { ended["minutes"] = max(1, Int((idleLimit / 60).rounded())) }
         Task { await reply(cid, ended) }
         if state != .off { state = relay == nil ? .connecting : .ready }
         onSession(nil)
         if let reason { onStatus(reason) }
+        guard curtain.isDown else { return }
+        // The phone usually comes back after a lost connection; keep the screen covered meanwhile.
+        if [.lost, .access, .replaced, .noDisplay].contains(phoneReason) {
+            curtainTask?.cancel()
+            curtainTask = Task {
+                try? await Task.sleep(for: .seconds(curtainGrace))
+                if !Task.isCancelled, self.session == nil { lockAndLift() }
+            }
+        } else {
+            lockAndLift()
+        }
+    }
+
+    // MARK: Privacy Curtain
+
+    /// How long the screen stays covered for a phone that lost its connection, before the Mac locks.
+    private var curtainGrace: Double { testMode ? 4 : 120 }
+
+    /// Locks first, so lifting the curtain never shows what was open to whoever is at the Mac.
+    private func lockAndLift() {
+        Task {
+            let locked = await lockMac()
+            curtain.lift()
+            log.record(locked ? "Locked the Mac and lifted the privacy curtain" : "Lifted the privacy curtain, but couldn't lock the Mac")
+            if !locked { onStatus("The privacy curtain is off, but macOS didn't lock this Mac") }
+        }
+    }
+
+    private func lockMac() async -> Bool {
+        if testMode {
+            print("lock")
+            return true
+        }
+        return await ScreenLock.lock()
+    }
+
+    /// Quitting takes the curtain with it, so lock first.
+    func prepareToQuit() {
+        if curtain.isDown, !testMode { ScreenLock.request() }
+        parked.discardAll()
+    }
+
+    /// One of MacRemote's private windows opened: take it out of the picture.
+    func refreshPicture() {
+        guard let source = session?.source else { return }
+        Task { try? await source.refresh() }
+    }
+
+    private func setCurtain(_ down: Bool, session: Session) async throws {
+        if down {
+            curtain.exclude = { [weak session] in try await session?.source?.refresh() }
+            try await curtain.lower(phone: session.phone.name)
+            log.record("\(session.phone.name) covered this Mac's displays with the privacy curtain")
+        } else if curtain.isDown {
+            curtain.lift()
+            log.record("\(session.phone.name) lifted the privacy curtain")
+        }
+    }
+
+    // MARK: Tell Me When
+
+    func stopWatching() {
+        guard let watch = watcher.current else { return }
+        watcher.stop()
+        onWatch(nil)
+        log.record("Stopped watching the screen for \(watch.phoneName)")
+    }
+
+    private func startWatching(_ message: [String: Any], session: Session) throws {
+        func part(_ key: String) -> Double { min(1, max(0, (message[key] as? NSNumber)?.doubleValue ?? 0)) }
+        let area = CGRect(x: part("x"), y: part("y"), width: min(part("w"), 1 - part("x")), height: min(part("h"), 1 - part("y")))
+        guard area.width >= 0.005, area.height >= 0.005, let goal = (message["goal"] as? String).flatMap(WatchJudge.Goal.init) else {
+            throw Failure("Choose a larger part of the screen.")
+        }
+        let target = session.source?.target ?? .mainDisplay
+        let push = PushTarget(message["push"] as? [String: Any])
+        let phone = session.phone
+        let testPicture = testMode ? ProcessInfo.processInfo.environment["MACREMOTE_SNAPSHOT"].map { URL(filePath: $0).appending(path: "watch") } : nil
+        let testMode = testMode
+        let watch = Watcher.Watch(phoneId: phone.id, phoneName: phone.name, goal: goal)
+        watcher.start(watch, grab: {
+            if testMode { return testPicture.flatMap { try? Data(contentsOf: $0) }.map([UInt8].init) ?? [0] }
+            return try await Watcher.grab(target, area: area)
+        }, done: { [weak self] outcome in self?.watchEnded(watch, outcome, push: push) })
+        onWatch(watch)
+        log.record("Watching part of the screen for \(phone.name), until it \(goal == .change ? "changes" : "stops changing")")
+    }
+
+    private func watchEnded(_ watch: Watcher.Watch, _ outcome: Watcher.Outcome, push: PushTarget?) {
+        onWatch(nil)
+        // Nothing of what's on the screen goes in the message: it shows on a locked phone.
+        let (title, body): (String, String) = switch (outcome, watch.goal) {
+        case (.happened, .change): ("Your Mac’s screen changed", "The part you were watching looks different now.")
+        case (.happened, .still): ("Your Mac looks finished", "The part you were watching has stopped changing.")
+        case (.closed, _): ("The window closed", "The window you were watching on your Mac is gone.")
+        case (.tooLong, _): ("Stopped watching your Mac", "Nothing happened in 12 hours.")
+        }
+        log.record("Told \(watch.phoneName): \(title)")
+        if let session, session.phone.id == watch.phoneId { session.link.notify(["t": "watched", "title": title, "body": body]) }
+        guard let push else { return }
+        if testMode { return print("push \(push.endpoint.host ?? ""): \(title)") }
+        let contact = server.absoluteString
+        Task { if !(await push.send(title: title, body: body, contact: contact)) { log.record("The notification to \(watch.phoneName) couldn't be sent") } }
     }
 
     private func run(_ session: Session, phoneNonce: String) async throws {
@@ -420,7 +590,7 @@ final class RemoteController {
         } else {
             source = ScreenSource(target: .mainDisplay, frame: session.frame)
         }
-        session.summary = SessionSummary(phoneName: session.phone.name, control: false, started: Date(),
+        session.summary = SessionSummary(phoneId: session.phone.id, phoneName: session.phone.name, control: false, started: Date(),
                                          showing: testMode ? SyntheticSource.displayName : CaptureSources.displayName(CGMainDisplayID()),
                                          route: nil, waitingForAccess: false)
         source.onTargetChange = { [weak self, weak session] _, name in
@@ -445,10 +615,38 @@ final class RemoteController {
                 timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)
             ))
         }
-        source.onStop = { [weak self] _ in Task { @MainActor in self?.endSession(reason: "Screen capture stopped") } }
+        source.onStop = { [weak self, weak session] error in
+            Task { @MainActor in
+                guard let self, let session, self.session === session else { return }
+                // Stop Sharing in the macOS menu bar is the owner ending the session; anything else is a fault to recover from.
+                let byOwner = (error as? SCStreamError)?.code == .userStopped
+                self.endSession(reason: byOwner ? "Screen sharing was stopped on this Mac"
+                                    : "Screen capture stopped\(error.map { ": \($0.localizedDescription)" } ?? "")",
+                                phoneReason: byOwner ? .stopped : .lost)
+            }
+        }
         session.source = source
         session.link.onActivity = { [clock = session.clock] in clock.touch() }
-        session.link.onQuality = { sharp in Task { await source.setSharp(sharp) } }
+        session.link.onPointer = { [weak session] on in
+            Task { @MainActor in
+                guard let session else { return }
+                session.pointerImages = on ? PointerImages { [weak link = session.link] in link?.notify($0) } : nil
+                await source.setShowsCursor(!on)
+            }
+        }
+        session.link.onQuality = { [weak session] sharp in
+            Task { await source.setSharp(sharp) }
+            Task { @MainActor in
+                session?.sharp = sharp
+                session?.sound?.setMono(!sharp)
+            }
+        }
+        session.link.onAsk = { [weak self, weak session] message, reply in
+            Task { @MainActor in
+                guard let self, let session, self.session === session else { return }
+                self.handleAsk(message, session: session, reply: reply)
+            }
+        }
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan
         configuration.iceServers = [RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])] + iceServers.compactMap { server in
@@ -456,11 +654,29 @@ final class RemoteController {
             return RTCIceServer(urlStrings: urls, username: server["username"] as? String, credential: server["credential"] as? String)
         }
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        guard let peer = factory.peerConnection(with: configuration, constraints: constraints, delegate: nil),
+        guard let peer = factory.peerConnection(with: configuration, constraints: constraints, delegate: session.peerEvents),
               let sender = peer.add(factory.videoTrack(with: videoSource, trackId: "screen"), streamIds: ["macremote"]) else {
             throw Failure("Could not create the video connection")
         }
         session.peer = peer
+        // The phone may open one more channel, for pointer positions that aren't worth resending when lost.
+        session.peerEvents.onChannel = { [weak self, weak session] channel in
+            guard ["pointer", "sound"].contains(channel.label) else { return channel.close() }
+            Task { @MainActor in
+                guard let self, let session, self.session === session, session.phone.control else { return channel.close() }
+                if channel.label == "sound" {
+                    session.sound?.stop()
+                    let sound = SoundLink(channel: channel, testMode: self.testMode)
+                    sound.onProblem = { [weak self] problem in Task { @MainActor in self?.onStatus(problem) } }
+                    sound.setMono(!session.sharp)
+                    session.sound = sound
+                    session.soundChannel = channel
+                    return
+                }
+                channel.delegate = session.link.pointer
+                session.pointerChannel = channel
+            }
+        }
         let channelConfiguration = RTCDataChannelConfiguration()
         channelConfiguration.isOrdered = true
         guard let channel = peer.dataChannel(forLabel: "input", configuration: channelConfiguration) else {
@@ -470,7 +686,7 @@ final class RemoteController {
         session.channel = channel
         // Files only for phones allowed to control the Mac, and only inside folders the owner shared.
         if session.phone.control {
-            let files = FileLink(folders: folders)
+            let files = FileLink(folders: folders, parked: parked, phoneId: session.phone.id)
             files.onActivity = { [clock = session.clock] in clock.touch() }
             // Each transfer also shows in the window, so the owner sees file activity as it happens.
             files.onEvent = { [log, weak self] event in
@@ -515,6 +731,8 @@ final class RemoteController {
         session.activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Remote session"
         )
+        if !testMode { await DisplayPower.wake() }
+        if testMode, ProcessInfo.processInfo.environment["MACREMOTE_TEST_NO_DISPLAY"] == "1" { throw CapabilityProbeError.noDisplay }
         try await source.start()
 
         var control = session.phone.control
@@ -529,6 +747,8 @@ final class RemoteController {
         // Allowed control but missing the permission: control starts as soon as it is granted.
         var waitingForAccess = session.phone.control && !control
         session.link.setMode(control: control ? InputController(dryRun: testMode, frame: session.frame) : nil, waitingForAccess: waitingForAccess)
+        // A phone that may only look can't lift the curtain, so don't leave it down.
+        if curtain.isDown, !control { lockAndLift() }
         session.summary?.control = control
         session.summary?.waitingForAccess = waitingForAccess
         onSession(session.summary)
@@ -558,6 +778,8 @@ final class RemoteController {
                     let route = await self.route(peer)
                     session.summary?.route = route
                     onSession(session.summary)
+                    try? phones.noteConnected(id: session.phone.id)
+                    onListsChanged()
                     log.record("Session started: \(session.phone.name) (\(session.phone.id.prefix(8))), \(control ? "control" : "view only"), \(route)")
                 }
             case .failed, .closed:
@@ -595,7 +817,7 @@ final class RemoteController {
         }
         switch message["t"] as? String {
         case "sources":
-            let current = (source as? ScreenSource)?.target ?? (source as? SyntheticSource)?.target ?? .mainDisplay
+            let current = source.target
             if testMode {
                 return reply(["t": "sources", "current": current.id, "list": [
                     ["id": CaptureTarget.mainDisplay.id, "kind": "display", "name": SyntheticSource.displayName, "detail": "Main display"],
@@ -623,6 +845,63 @@ final class RemoteController {
         default:
             break
         }
+    }
+
+    /// What the phone may ask for besides input, sent with `mode` so a page never offers what this Mac can't do.
+    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound"]
+
+    /// The phone's requests that have an answer. Only phones that control this Mac right now get this far.
+    private func handleAsk(_ message: [String: Any], session: Session, reply: @escaping ([String: Any]) -> Void) {
+        switch message["q"] as? String {
+        case "view":
+            session.phoneView(testMode).read(known: (message["g"] as? NSNumber)?.intValue, reply: reply)
+        case "view-do":
+            session.phoneView(testMode).act(message, reply: reply)
+        case "curtain", "watch", "watch-state", "watch-stop", "actions", "open", "shortcut", "lock":
+            Task {
+                do { reply(try await perform(message, session: session)) } catch { reply(["error": error.localizedDescription]) }
+            }
+        default:
+            reply(["error": "This version of MacRemote can't do that. Update it on your Mac."])
+        }
+    }
+
+    private func perform(_ message: [String: Any], session: Session) async throws -> [String: Any] {
+        let id = message["item"] as? String ?? ""
+        switch message["q"] as? String {
+        case "curtain":
+            if let down = message["on"] as? Bool { try await setCurtain(down, session: session) }
+            return ["on": curtain.isDown]
+        case "watch":
+            try startWatching(message, session: session)
+            return watchState(session)
+        case "watch-stop":
+            if watcher.current?.phoneId == session.phone.id { stopWatching() }
+            return watchState(session)
+        case "watch-state":
+            return watchState(session)
+        case "actions":
+            return await actions.list()
+        case "open":
+            let name = try await actions.open(id)
+            log.record("\(session.phone.name) opened \(name)")
+            return ["name": name]
+        case "shortcut":
+            let result = try await actions.runShortcut(id)
+            log.record("\(session.phone.name) ran the Shortcut “\(result.name)”")
+            return ["name": result.name, "finished": result.finished]
+        case "lock":
+            log.record("\(session.phone.name) locked this Mac")
+            guard await lockMac() else { throw Failure("macOS didn't lock your Mac. Press ⌃⌘Q with the key bar instead.") }
+            return [:]
+        default:
+            return [:]
+        }
+    }
+
+    private func watchState(_ session: Session) -> [String: Any] {
+        guard let watch = watcher.current, watch.phoneId == session.phone.id else { return ["watching": false] }
+        return ["watching": true, "goal": watch.goal.rawValue, "since": Int(watch.started.timeIntervalSince1970)]
     }
 
     /// How the connection reached the phone, in words, for the activity log.
@@ -663,10 +942,30 @@ final class RemoteController {
     }
 }
 
+/// Turns on a sleeping display before capture, which otherwise finds nothing to show.
+enum DisplayPower {
+    /// Acts like a key press, then gives the display up to four seconds to come on. With a laptop's lid closed
+    /// and no other display there is nothing to wake, and capture reports that itself.
+    static func wake() async {
+        var id: IOPMAssertionID = 0
+        IOPMAssertionDeclareUserActivity("MacRemote: a phone is connecting" as CFString, kIOPMUserActiveLocal, &id)
+        for _ in 0..<40 where !isOn {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private static var isOn: Bool {
+        var count: UInt32 = 0
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        guard CGGetOnlineDisplayList(16, &ids, &count) == .success else { return true }
+        return ids.prefix(Int(count)).contains { CGDisplayIsAsleep($0) == 0 && CGDisplayIsActive($0) != 0 }
+    }
+}
+
 /// One phone's connection, from hello to hang-up.
 @MainActor
 private final class Session {
-    let phone: PairedPhone
+    var phone: PairedPhone
     let cid: String
     let link = InputLink()
     let clock = ActivityClock()
@@ -675,6 +974,13 @@ private final class Session {
     var summary: RemoteController.SessionSummary?
     var files: FileLink?
     var fileChannel: RTCDataChannel?
+    var pointerChannel: RTCDataChannel?
+    var pointerImages: PointerImages?
+    var sound: SoundLink?
+    var sharp = true
+    var soundChannel: RTCDataChannel?
+    let peerEvents = PeerEvents()
+    private var viewReader: PhoneViewReader?
     /// The phone's own input counts from its latest stats, for diagnosing lost input.
     var phoneInput = ""
     var task: Task<Void, Never>?
@@ -689,6 +995,13 @@ private final class Session {
     init(phone: PairedPhone, cid: String) {
         self.phone = phone
         self.cid = cid
+    }
+
+    func phoneView(_ testMode: Bool) -> PhoneViewReader {
+        if let viewReader { return viewReader }
+        let reader = PhoneViewReader(testMode: testMode)
+        viewReader = reader
+        return reader
     }
 
     func receiveAnswer(_ message: [String: Any], from sender: String) {
@@ -722,6 +1035,10 @@ private final class Session {
         waiter?.resume(throwing: CancellationError())
         waiter = nil
         link.input?.stop()
+        pointerImages = nil
+        pointerChannel?.close()
+        sound?.stop()
+        soundChannel?.close()
         fileChannel?.close()
         channel?.close()
         peer?.close()
@@ -730,6 +1047,50 @@ private final class Session {
         let source = source
         source?.onFrame = nil
         Task { await source?.stop() }
+    }
+}
+
+/// Passes on the channels the phone opens. WebRTC asks for the rest of these methods, but nothing here needs them.
+private final class PeerEvents: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable {
+    var onChannel: ((RTCDataChannel) -> Void)?
+    func peerConnection(_ peer: RTCPeerConnection, didOpen channel: RTCDataChannel) { onChannel?(channel) }
+    func peerConnection(_ peer: RTCPeerConnection, didChange state: RTCSignalingState) {}
+    func peerConnection(_ peer: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peer: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peer: RTCPeerConnection) {}
+    func peerConnection(_ peer: RTCPeerConnection, didChange state: RTCIceConnectionState) {}
+    func peerConnection(_ peer: RTCPeerConnection, didChange state: RTCIceGatheringState) {}
+    func peerConnection(_ peer: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peer: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+}
+
+/// Tells the phone what the pointer looks like (arrow, text bar, hand), each time that changes.
+@MainActor
+final class PointerImages {
+    private var timer: Timer?
+    private var last: Data?
+
+    init(send: @escaping ([String: Any]) -> Void) {
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check(send) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        check(send)
+    }
+
+    deinit { timer?.invalidate() }
+
+    private func check(_ send: ([String: Any]) -> Void) {
+        guard let cursor = NSCursor.currentSystem, let tiff = cursor.image.tiffRepresentation, tiff != last else { return }
+        last = tiff
+        let size = cursor.image.size
+        // The sharpest version up to three pixels a point; pointers enlarged in Accessibility can hold huge ones.
+        let images = (NSBitmapImageRep.imageReps(with: tiff) as? [NSBitmapImageRep] ?? []).sorted { $0.pixelsWide < $1.pixelsWide }
+        guard size.width > 0, size.height > 0, let image = images.last(where: { CGFloat($0.pixelsWide) <= size.width * 3 }) ?? images.first,
+              let png = image.representation(using: .png, properties: [:]), png.count < 60_000 else { return }
+        send(["t": "cursor-image", "png": png.base64EncodedString(), "w": size.width, "h": size.height,
+              "x": cursor.hotSpot.x, "y": cursor.hotSpot.y])
     }
 }
 
@@ -754,6 +1115,12 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     var onActivity: (() -> Void)?
     /// The phone chose Sharp (true) or Fast. Allowed in view-only sessions too.
     var onQuality: ((Bool) -> Void)?
+    /// The phone asked for something that has an answer. Reply with the closure.
+    var onAsk: (([String: Any], @escaping ([String: Any]) -> Void) -> Void)?
+    /// The phone started (or stopped) drawing the pointer itself.
+    var onPointer: ((Bool) -> Void)?
+    /// Handles the pointer channel, whose messages may be lost or late.
+    private(set) lazy var pointer = PointerLink(self)
     /// Test mode keeps clipboard text here instead of touching the Mac's real clipboard.
     var fakeClipboard: String?
     private static let maxClipboardCharacters = 32_000
@@ -769,19 +1136,29 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     /// Sets what the phone may do, and tells it now if the channel is already open.
     /// `waitingForAccess` lets the phone explain that control waits for the Mac's Accessibility permission.
     func setMode(control: InputController?, waitingForAccess: Bool = false) {
-        let message = #"{"t":"mode","control":\#(control != nil)\#(waitingForAccess ? #","why":"accessibility""# : "")}"#
+        var fields: [String: Any] = ["t": "mode", "control": control != nil, "name": Self.macName]
+        if control != nil {
+            fields["pointer"] = true
+            fields["can"] = RemoteController.abilities
+        }
+        if waitingForAccess { fields["why"] = "accessibility" }
+        let message = (try? JSONSerialization.data(withJSONObject: fields)) ?? Data()
         // Tell the phone where the pointer is, so a zoomed-in picture can follow it.
-        control?.onCursor = { [weak self] x, y in self?.notify(["t": "cursor", "x": x, "y": y]) }
+        control?.onCursor = { [weak self] x, y, n in
+            self?.notify(["t": "cursor", "x": (x * 100_000).rounded() / 100_000, "y": (y * 100_000).rounded() / 100_000, "n": n])
+        }
         let channel = lock.withLock {
             current?.stop()
             appliedBefore += current?.applied ?? 0
             current = control
-            mode = Data(message.utf8)
+            mode = message
             return open
         }
-        channel?.sendData(RTCDataBuffer(data: Data(message.utf8), isBinary: false))
+        channel?.sendData(RTCDataBuffer(data: message, isBinary: false))
     }
     private var open: RTCDataChannel?
+    /// So a phone paired with several Macs can tell them apart.
+    private static let macName = ProcessInfo.processInfo.environment["MACREMOTE_MAC_NAME"] ?? Host.current().localizedName ?? "Mac"
 
     /// Sends a message to the phone if the channel is open.
     func notify(_ message: [String: Any]) {
@@ -858,6 +1235,20 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
         }
     }
 
+    /// `ask {id, q, …}` gets exactly one `answer {id, …}`, with `error` if it was refused.
+    private func handleAsk(_ data: Data, channel: RTCDataChannel) {
+        guard data.count < 16_384, let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = message["id"] as? NSNumber else { return }
+        // Checks the page makes by itself don't count as the phone being used, or the session could never time out.
+        if message["quiet"] as? Bool != true { onActivity?() }
+        let reply: ([String: Any]) -> Void = { [weak channel] fields in
+            guard let json = try? JSONSerialization.data(withJSONObject: fields.merging(["t": "answer", "id": id]) { $1 }) else { return }
+            channel?.sendData(RTCDataBuffer(data: json, isBinary: false))
+        }
+        guard input != nil else { return reply(["error": "This phone is view only. Allow control on your Mac first."]) }
+        onAsk?(message, reply)
+    }
+
     func dataChannelDidChangeState(_ channel: RTCDataChannel) {
         switch channel.readyState {
         case .open:
@@ -873,6 +1264,7 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
     func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         guard !buffer.isBinary else { return }
         lock.withLock { receivedCount += 1 }
+        if buffer.data.starts(with: Data(#"{"t":"ask""#.utf8)) { return handleAsk(buffer.data, channel: channel) }
         onActivity?()
         if buffer.data.count < 512, buffer.data.starts(with: Data(#"{"t":"source"#.utf8)),
            let message = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any] {
@@ -890,8 +1282,30 @@ final class InputLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
             onQuality?(message["v"] as? String != "fast")
             return
         }
+        if buffer.data.count < 64, buffer.data.starts(with: Data(#"{"t":"pointer"#.utf8)) {
+            guard let input, let message = try? JSONSerialization.jsonObject(with: buffer.data) as? [String: Any] else { return }
+            let on = message["v"] as? Bool == true
+            input.reportCursor(on)
+            onPointer?(on)
+            return
+        }
         onInput?()
         input?.handle(buffer.data)
+    }
+}
+
+/// Receives pointer positions on their own channel. Only positions are taken there; a click must never be lost.
+final class PointerLink: NSObject, RTCDataChannelDelegate, @unchecked Sendable {
+    private weak var link: InputLink?
+    init(_ link: InputLink) { self.link = link }
+
+    func dataChannelDidChangeState(_ channel: RTCDataChannel) {}
+
+    func dataChannel(_ channel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary, buffer.data.count < 128, buffer.data.starts(with: Data(#"{"t":"moveTo""#.utf8)) else { return }
+        link?.onActivity?()
+        link?.onInput?()
+        link?.input?.handle(buffer.data)
     }
 }
 

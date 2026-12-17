@@ -55,7 +55,7 @@ struct SettingsView: View {
                 SettingsRow(title: "End an idle session after", symbol: "timer") {
                     Picker("End a session after", selection: $model.settings.idleMinutes) {
                         ForEach(AppSettings.idleChoices, id: \.self) { minutes in
-                            Text(minutes < 60 ? "\(minutes) minutes idle" : "\(minutes / 60) hour\(minutes == 60 ? "" : "s") idle").tag(minutes)
+                            Text(minutes < 60 ? "\(minutes) minutes" : "\(minutes / 60) hour\(minutes == 60 ? "" : "s")").tag(minutes)
                         }
                     }
                     .labelsHidden()
@@ -73,10 +73,31 @@ struct SettingsView: View {
                 SettingsRow(title: "Setup assistant", symbol: "list.bullet.clipboard") {
                     Button("Open…", action: openSetup)
                 }
-                SettingsRow(title: "Version", symbol: "info.circle") {
-                    Text(AppModel.version).foregroundStyle(Palette.inkSecondary).textSelection(.enabled)
+                SettingsRow(title: "Version \(AppModel.version)", detail: updateText, symbol: "info.circle") {
+                    switch model.update {
+                    case .checking, .installing: ProgressView().controlSize(.small)
+                    case .available: Button("Update") { Task { await model.installUpdate() } }
+                    case .installed: Button("Reopen MacRemote", action: model.relaunch)
+                    default: Button("Check for Updates") { Task { await model.checkForUpdate() } }
+                    }
                 }
+                SwitchRow(title: "Check for updates every day",
+                          detail: "Asks GitHub for the latest version number. Nothing installs until you click Update.",
+                          symbol: "arrow.triangle.2.circlepath",
+                          isOn: $model.settings.checkForUpdates)
             }
+        }
+    }
+
+    private var updateText: String? {
+        switch model.update {
+        case .idle: nil
+        case .checking: "Checking…"
+        case .current: "This is the latest version."
+        case let .available(release): "Version \(release.version) is available (\(ByteCountFormatter.string(fromByteCount: Int64(release.size), countStyle: .file)))."
+        case let .installing(release): "Downloading and checking \(release.version)…"
+        case let .installed(version): "Version \(version) is ready. Reopening disconnects your phone for a moment."
+        case let .failed(reason): reason
         }
     }
 }

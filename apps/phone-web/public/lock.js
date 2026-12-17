@@ -18,7 +18,7 @@ export function createLock({ button, toast }) {
 
   function render() {
     button.hidden = !supported;
-    button.setAttribute('aria-pressed', String(!!credential));
+    button.setAttribute('aria-checked', String(!!credential));
   }
 
   async function verify() {
@@ -34,7 +34,7 @@ export function createLock({ button, toast }) {
       });
       return true;
     } catch (error) {
-      if (error.name !== 'NotAllowedError') toast(`Face ID didn't work: ${error.message}`);
+      if (error.name !== 'NotAllowedError') toast(`Face ID didn't work: ${error.message}`, 'error');
       return false;
     }
   }
@@ -56,7 +56,7 @@ export function createLock({ button, toast }) {
       unlocked = true;
       toast('Face ID is now needed to connect');
     } catch (error) {
-      if (error.name !== 'NotAllowedError') toast(`Couldn't turn on Face ID: ${error.message}`);
+      if (error.name !== 'NotAllowedError') toast(`Couldn't turn on Face ID: ${error.message}`, 'error');
     }
     render();
   }

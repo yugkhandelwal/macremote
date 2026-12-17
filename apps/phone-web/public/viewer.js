@@ -8,6 +8,14 @@ import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
 import { createFiles } from '/files.js';
 import { createScreens } from '/screens.js';
+import { createAutoQuality } from '/quality.js';
+import { createMac } from '/mac.js';
+import { createView } from '/view.js';
+import { createWatch } from '/watch.js';
+import { createActions } from '/actions.js';
+import { createSound } from '/sound.js';
+import { createMacs } from '/macs.js';
+import { createSheet, icon } from '/sheet.js';
 
 const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const video = document.querySelector('#video');
@@ -24,15 +32,35 @@ const copyButton = document.querySelector('#copy');
 const pasteButton = document.querySelector('#paste');
 const zoomReset = document.querySelector('#zoom-reset');
 const toastLine = document.querySelector('#toast');
-const menu = document.querySelector('#menu');
-const menuBackdrop = document.querySelector('#menu-backdrop');
+const menuDetail = document.querySelector('#menu-detail');
+const held = document.querySelector('#held');
+const resumingLine = document.querySelector('#resuming');
+const clipboardButtons = document.querySelector('#clipboard');
+const gesturesButton = document.querySelector('#gestures');
 const toolbar = document.querySelector('#toolbar');
 const toggleKeys = document.querySelector('#toggle-keys');
 const pairCodeLine = document.querySelector('#pair-code');
 const unlockButton = document.querySelector('#unlock');
 const mediaTiles = document.querySelector('#media');
-const files = createFiles({ toast: message => toast(message) });
-const screens = createScreens({ toast: message => toast(message) });
+const files = createFiles({ toast: (...message) => toast(...message) });
+const screens = createScreens({ toast: (...message) => toast(...message) });
+const mac = createMac();
+createView({ mac });
+createActions({ mac, toast: (...message) => toast(...message) });
+const watching = createWatch({ mac, video, toast: (...message) => toast(...message) });
+createSound({
+  mac, toast: (...message) => toast(...message),
+  openChannel: () => peer?.createDataChannel('sound', { ordered: false, maxRetransmits: 0 }) ?? null
+});
+const macs = createMacs({
+  toast: (...message) => toast(...message),
+  scan: () => scanButton.click(),
+  async leave() {
+    disconnect();
+    await wait(200); // lets the goodbye out before the page starts over
+  }
+});
+const otherMac = document.querySelector('#other-mac');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let peer = null;
@@ -48,23 +76,32 @@ let stallReset = false;
 /** The Mac's owner clicked Disconnect: don't reconnect by ourselves. */
 let endedByMac = false;
 let endReason = null;
+let endMinutes = null;
+/** How the picture is travelling, for the menu. */
+let route = null;
 let viewOnly = false;
 let viewOnlyReason = 'View only';
 let inputChannel = null;
 // Sharp sends the Mac's full Retina pixels; Fast sends a quarter as many, for less delay on slow networks.
-let quality = localStorage.getItem('quality') === 'fast' ? 'fast' : 'sharp';
+// Automatic picks between them.
+let quality = ['fast', 'sharp'].includes(localStorage.getItem('quality')) ? localStorage.getItem('quality') : 'auto';
+let auto = createAutoQuality();
+const qualityNow = document.querySelector('#quality-now');
 
 function showQuality() {
   for (const choice of qualityChoices) choice.setAttribute('aria-pressed', String(choice.dataset.quality === quality));
+  qualityNow.textContent = quality === 'auto' && inputChannel ? `${auto.sharp ? 'Sharp' : 'Fast'} now. Changes with the network.`
+    : 'Sharp, or Fast while the network struggles.';
 }
 
 function sendQuality() {
-  if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: quality }));
+  if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: quality === 'auto' ? (auto.sharp ? 'sharp' : 'fast') : quality }));
 }
 
 for (const choice of qualityChoices) {
   choice.addEventListener('click', () => {
     quality = choice.dataset.quality;
+    auto = createAutoQuality();
     localStorage.setItem('quality', quality);
     showQuality();
     sendQuality();
@@ -73,15 +110,20 @@ for (const choice of qualityChoices) {
 showQuality();
 const controls = createControls({
   video,
+  pointerImage: document.querySelector('#pointer'),
+  openPointerChannel: () => peer?.createDataChannel('pointer', { ordered: false, maxRetransmits: 0 }) ?? null,
   toolbar,
   keyboardInput: document.querySelector('#keyboard-input'),
   modeButton: document.querySelector('#mode'),
   ripples: document.querySelector('#ripples'),
   onMenu: () => openMenu(),
+  onPointer: trackpad => toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info'),
   onZoom: scale => { zoomReset.hidden = scale === 1; },
-  onMode: (control, why) => {
+  onMode: (control, why, message) => {
     viewOnly = !control;
-    copyButton.hidden = pasteButton.hidden = toggleKeys.hidden = mediaTiles.hidden = !control;
+    mac.offer(control ? message.can : []);
+    macs.named(message.name);
+    offerControl(control);
     viewOnlyReason = why === 'accessibility' ? 'View only until you allow MacRemote in Accessibility on your Mac' : 'View only';
   }
 });
@@ -90,20 +132,30 @@ zoomReset.addEventListener('click', () => controls.resetZoom());
 
 // MARK: Menu
 
+const menuSheet = createSheet(document.querySelector('#menu'), { backdrop: document.querySelector('#menu-backdrop') });
+const menu = menuSheet.element;
+const guide = createSheet(document.querySelector('#guide'), { onClosed: () => localStorage.setItem('guide', 'seen') });
+gesturesButton.addEventListener('click', guide.open);
+document.querySelector('#guide-close').addEventListener('click', guide.close);
+
+/** Shows only the menu items that work right now. */
+function offerControl(control) {
+  clipboardButtons.hidden = toggleKeys.hidden = mediaTiles.hidden = gesturesButton.hidden = !control;
+}
+
+function showMenuDetail() {
+  menuDetail.textContent = resuming ? 'Reconnecting…' : `${viewOnly ? 'Viewing' : 'Controlling'}${route ? ` ${route}` : ''}`;
+}
+
 function openMenu() {
-  menu.hidden = menuBackdrop.hidden = false;
-  menu.scrollTop = 0;
-  // Focus the menu itself, so screen readers start there without a focus ring on the first tile.
-  menu.focus({ preventScroll: true });
+  showMenuDetail();
+  menuSheet.open();
 }
-function closeMenu() {
-  menu.hidden = menuBackdrop.hidden = true;
-}
+const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);
-menuBackdrop.addEventListener('click', closeMenu);
 document.querySelector('#menu-close').addEventListener('click', closeMenu);
-// Every menu item closes the menu (each also has its own listener), except the sound and brightness
-// tiles, which stay so they can be tapped several times.
+// Every menu item closes the menu (each also has its own listener), except the switches and the sound and
+// brightness tiles, which stay so they can be tapped several times.
 menu.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -111,16 +163,14 @@ menu.addEventListener('click', event => {
     controls.media(button.dataset.media);
     return;
   }
-  closeMenu();
+  if (button.getAttribute('role') !== 'switch') closeMenu();
 });
-addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) closeMenu(); });
 
 // The key bar can be hidden for more room; the floating ••• button stays for the menu.
 let keysHidden = localStorage.getItem('keys') === 'hidden';
 function showKeys() {
   document.body.classList.toggle('keys-hidden', keysHidden);
-  toggleKeys.querySelector('.name').textContent = keysHidden ? 'Show Key Bar' : 'Hide Key Bar';
-  toggleKeys.querySelector('.detail').textContent = keysHidden ? 'Keys, modifiers and arrows' : 'More room for the picture';
+  toggleKeys.setAttribute('aria-checked', String(!keysHidden));
 }
 toggleKeys.addEventListener('click', () => {
   keysHidden = !keysHidden;
@@ -142,7 +192,7 @@ if (window.visualViewport) {
 
 // MARK: Face ID
 
-const lock = createLock({ button: document.querySelector('#lock'), toast: message => toast(message) });
+const lock = createLock({ button: document.querySelector('#lock'), toast: (...message) => toast(...message) });
 
 /** With the lock on, waits for Face ID (or the passcode) before connecting. */
 async function unlocked() {
@@ -160,11 +210,20 @@ async function unlocked() {
 }
 
 let toastTimer = null;
-function toast(message) {
-  toastLine.textContent = message;
+const TOAST_ICONS = { done: 'check', error: 'warning', info: 'info' };
+/** `kind` is done, error or info. Errors stay longer: there's more to read. */
+function toast(message, kind = 'done') {
+  const text = document.createElement('span');
+  text.textContent = message;
+  toastLine.dataset.kind = kind;
+  toastLine.classList.remove('leaving');
+  toastLine.replaceChildren(icon(TOAST_ICONS[kind]), text);
   toastLine.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastLine.hidden = true; }, 2500);
+  toastTimer = setTimeout(() => {
+    toastLine.classList.add('leaving');
+    toastTimer = setTimeout(() => { toastLine.hidden = true; }, 200);
+  }, kind === 'error' ? 4000 : 2500);
 }
 
 // The top bar fades while unused so it covers less of the Mac's screen.
@@ -183,7 +242,7 @@ let nextClipboardId = 1;
 function onChannelMessage({ data }) {
   let message;
   try { message = JSON.parse(data); } catch { return; }
-  if (screens.handle(message)) return;
+  if (screens.handle(message) || mac.handle(message) || watching.handle(message)) return;
   if (message.t === 'clip' && clipboardRequests.has(message.id)) {
     clipboardRequests.get(message.id)(message);
     clipboardRequests.delete(message.id);
@@ -221,7 +280,7 @@ copyButton.addEventListener('click', async () => {
     toast((await reply).truncated ? 'Copied the first 32,000 characters from your Mac' : 'Copied from your Mac');
   } catch (error) {
     const fromMac = await reply.then(() => null, macError => macError);
-    toast(fromMac instanceof MacSays ? fromMac.message : 'Could not copy to this phone');
+    toast(fromMac instanceof MacSays ? fromMac.message : 'Could not copy to this phone', 'error');
   }
 });
 
@@ -231,21 +290,24 @@ pasteButton.addEventListener('click', async () => {
   try {
     text = await navigator.clipboard.readText();
   } catch {
-    toast('Tap Paste when your phone asks, to send its clipboard');
+    toast('Tap Paste when your phone asks, to send its clipboard', 'info');
     return;
   }
-  if (!text) return toast('Your phone\'s clipboard has no text');
-  if (inputChannel?.readyState !== 'open') return toast('Not connected');
+  if (!text) return toast('Your phone\'s clipboard has no text', 'info');
+  if (inputChannel?.readyState !== 'open') return toast('Not connected', 'error');
   inputChannel.send(JSON.stringify({ t: 'clip-set', s: text.slice(0, 32000), paste: true }));
   toast(text.length > 32000 ? 'Pasted the first 32,000 characters on your Mac' : 'Pasted on your Mac');
 });
 
-document.querySelector('#disconnect').addEventListener('click', () => {
+function disconnect() {
   stopped = true;
+  // Say goodbye first, so the Mac knows this was on purpose and not a lost connection.
+  room?.send({ t: 'bye' });
   peer?.close();
   room?.close();
   retryNow?.();
-});
+}
+document.querySelector('#disconnect').addEventListener('click', disconnect);
 
 // After a network change or a return to the screen, don't wait for timeouts to notice the video is down.
 function nudge() {
@@ -263,7 +325,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return lock.noteHidden();
   lock.noteVisible();
   // Back after a long time away with the lock on: end the session; it asks for Face ID before reconnecting.
-  if (lock.required && !lock.unlocked) peer?.close();
+  if (lock.required && !lock.unlocked) {
+    show('Locked. Unlock to connect to your Mac.', false, { state: 'off' });
+    peer?.close();
+  }
   stallReset = true;
   reloadIfUpdated();
   nudge();
@@ -288,28 +353,100 @@ setInterval(() => { if (!panel.hidden) reloadIfUpdated(); }, 5 * 60 * 1000);
 /** An error the user has to act on; the page stops retrying. */
 class Stop extends Error {}
 
-/** The relay passed the hello on, but the Mac never answered: it may have dropped off, or removed this phone. */
-class NoAnswer extends Error {}
+/** Anything the phone keeps retrying, but that the person may be able to fix. */
+class Trouble extends Error {}
 const NO_ANSWER = 'Your Mac isn\'t answering. Trying again… If you removed this phone in MacRemote, scan a new pairing code.';
-/** Set after an unanswered hello, so the next attempt keeps saying so instead of a plain "Connecting…". */
-let macSilent = false;
+const NO_ROUTE = 'Your Mac answered, but this network blocks the direct connection. Trying again… Another Wi-Fi network or mobile data may work.';
+const NO_DISPLAY = 'Your Mac has no display on, so there\'s nothing to show. Trying again… If it\'s a laptop, open its lid.';
+/** What went wrong last time, so the next attempt keeps saying so instead of a plain "Connecting…". */
+let trouble = null;
+/** Why the Mac ended a session, when that's for good. A Mac older than 0.9 gives no reason. */
+const FINAL_REASONS = [undefined, 'stopped', 'off', 'idle', 'removed', 'replaced'];
+
+// MARK: Reconnecting
+// After a short drop the last picture stays, dimmed, with the key bar where it was, so nothing jumps while the
+// phone reconnects. The full connect screen returns if that takes long, or if the person has something to do.
+const HOLD_MS = 12000;
+const HELD_PX = 2048;
+let resuming = false;
+let holdTimer = null;
+let heldMessage = null;
+
+function holdPicture() {
+  if (resuming || !panel.hidden || !video.videoWidth || (lock.required && !lock.unlocked)) return;
+  const scale = Math.min(1, HELD_PX / Math.max(video.videoWidth, video.videoHeight));
+  held.width = Math.round(video.videoWidth * scale);
+  held.height = Math.round(video.videoHeight * scale);
+  held.getContext('2d').drawImage(video, 0, 0, held.width, held.height);
+  held.style.transform = video.style.transform;
+  held.hidden = resumingLine.hidden = false;
+  resuming = true;
+  document.body.classList.add('resuming');
+  offerControl(false);
+  showMenuDetail();
+  holdTimer = setTimeout(() => {
+    const message = heldMessage ?? ['Can\'t reach your Mac. Trying again…', true, { busy: true }];
+    releasePicture();
+    show(...message);
+  }, HOLD_MS);
+}
+
+/** Ends the hold, because the picture is back or the connect screen takes over. */
+function releasePicture() {
+  clearTimeout(holdTimer);
+  heldMessage = null;
+  if (!resuming) return;
+  resuming = false;
+  document.body.classList.remove('resuming');
+  held.hidden = resumingLine.hidden = true;
+  held.width = held.height = 0; // gives back the memory
+}
+
+let leaving = null;
+/** The Mac's picture is on screen: open the connect screen into it, or drop the held frame. */
+function reveal() {
+  releasePicture();
+  trouble = null;
+  if (panel.hidden || leaving) return;
+  topbar.hidden = false;
+  wakeTopbar();
+  panel.classList.add('leaving');
+  leaving = setTimeout(() => {
+    leaving = null;
+    panel.hidden = true;
+    panel.classList.remove('leaving');
+    if (!viewOnly && controls.enabled && localStorage.getItem('guide') !== 'seen') guide.open();
+  }, 320);
+}
 
 /** The status words shared with the Mac app (apps/mac-agent/DESIGN.md), always shown with a symbol. */
 const STATE_WORDS = { ready: 'Ready', connecting: 'Connecting…', connected: 'Connected', off: 'Off', attention: 'Needs attention' };
 
 /** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected.
-    `state` picks the status word: still working means Connecting…, otherwise the person has something to do. */
-function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention' } = {}) {
+    `state` picks the status word: still working means Connecting…, otherwise the person has something to do.
+    `now` shows it even while the last picture is being held for a quick reconnect. */
+function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention', now = !!trouble } = {}) {
+  if (resuming && state === 'connecting' && !now) {
+    heldMessage = [message, offerScan, { busy, state }];
+    return;
+  }
+  // Nothing to hold on to any more: put the key bar and zoom away too.
+  if (resuming && !peer) controls.detach();
+  releasePicture();
+  clearTimeout(leaving);
+  leaving = null;
+  panel.classList.remove('leaving');
   panel.hidden = false;
-  panel.classList.toggle('busy', busy);
   panel.dataset.state = state;
   stateWord.textContent = STATE_WORDS[state];
   pairCodeLine.hidden = true;
   statsLine.hidden = true;
   topbar.hidden = true;
   closeMenu();
+  guide.close();
   status.textContent = message;
   scanButton.hidden = !offerScan;
+  otherMac.hidden = !macs.others || state === 'connected';
   // In Safari (not the Home Screen app) on iPhone, suggest installing before pairing.
   installTip.hidden = !(offerScan && navigator.standalone === false);
 }
@@ -391,28 +528,28 @@ async function session(pairing) {
   try {
     await waitForMac(current);
     // Scanning stays on offer: if this phone was removed on the Mac, a new code is the way back.
-    show(macSilent ? NO_ANSWER : 'Connecting…', true, { busy: true });
+    show(trouble ?? 'Finding your Mac…', true, { busy: true });
     const phoneNonce = randomNonce();
     const time = Date.now();
     current.send({
       t: 'hello', pub: key.publicKey, nonce: phoneNonce, time,
       sig: await key.sign(signed.hello(pairing.macId, key.publicKey, phoneNonce, time))
     });
-    const offer = await current.next(['offer', 'denied', 'busy', 'hello-refused', 'mac-offline'], 20000).catch(error => {
-      if (error.message === 'timeout') macSilent = true;
-      throw error.message === 'timeout' ? new NoAnswer() : error;
+    const offer = await current.next(['offer', 'denied', 'busy', 'hello-refused', 'mac-offline', 'ended'], 20000).catch(error => {
+      throw error.message === 'timeout' ? new Trouble(NO_ANSWER) : error;
     });
-    macSilent = false;
+    if (trouble === NO_ANSWER) trouble = null;
+    if (offer.t === 'ended') return noteEnd(offer);
     if (offer.t === 'mac-offline') throw new Error('Your Mac went offline');
     if (offer.t === 'hello-refused') {
       throw new Stop('Your Mac didn\'t accept this phone\'s sign-in. Make sure the date and time are set automatically on both, then try again.');
     }
     if (offer.t === 'denied') {
-      await forgetPairing();
+      await forgetPairing(pairing.macId);
       throw new Stop('This phone is no longer paired with your Mac. Pair it again from MacRemote on the Mac.');
     }
     if (offer.t === 'busy') {
-      show('Another phone is using your Mac. Waiting…', true, { busy: true });
+      show('Another phone is using your Mac. Waiting…', true, { busy: true, now: true });
       await wait(5000);
       return;
     }
@@ -427,14 +564,18 @@ async function session(pairing) {
       controls.attach(channel);
       screens.attach(channel);
       inputChannel = channel;
+      mac.attach(channel);
       channel.addEventListener('message', onChannelMessage);
+      showQuality();
       if (channel.readyState === 'open') sendQuality();
       else channel.addEventListener('open', sendQuality);
     };
     connection.ontrack = ({ track, receiver }) => {
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
       video.srcObject = new MediaStream([track]);
+      video.requestVideoFrameCallback?.(() => { if (peer === connection && !video.paused) reveal(); });
       video.play().catch(() => {
+        if (peer !== connection) return;
         show('Tap to start the video.', false, { busy: false, state: 'connected' });
         button.textContent = 'Start Video';
         button.hidden = false;
@@ -445,15 +586,19 @@ async function session(pairing) {
     await gathered(connection);
     const sdp = connection.localDescription.sdp;
     current.send({ t: 'answer', sdp, sig: await key.sign(signed.answer(pairing.macId, offer.nonce, phoneNonce, sdp)) });
-    show('Starting video…');
-    let ended = false;
-    current.next(['ended']).then(message => { ended = true; endReason = message.reason; }, () => {});
-    await watch(connection, current, () => ended);
-    if (ended) endedByMac = true;
+    show(trouble ?? 'Starting video…');
+    let ended = null;
+    current.next(['ended']).then(message => { ended = message; }, () => {});
+    const lasted = await watch(connection, current, () => ended !== null);
+    if (ended) noteEnd(ended);
+    // A session that ends as soon as it starts would otherwise be retried without a pause.
+    if (!endedByMac && !stopped && lasted < 5000) throw new Error('The connection dropped');
   } finally {
-    controls.detach();
+    if (!stopped && !endedByMac) holdPicture();
+    controls.detach({ hold: resuming });
     files.detach();
     screens.detach();
+    mac.detach();
     inputChannel = null;
     clipboardRequests = new Map();
     connection?.close();
@@ -461,6 +606,14 @@ async function session(pairing) {
     current.send({ t: 'bye' });
     current.close();
   }
+}
+
+/** Notes why the Mac ended the session. Throws when that's something to say while trying again. */
+function noteEnd(message) {
+  endReason = message.reason;
+  endMinutes = message.minutes;
+  if (FINAL_REASONS.includes(message.reason)) endedByMac = true;
+  else if (message.reason === 'no-display') throw new Trouble(NO_DISPLAY);
 }
 
 /** TURN servers the Mac passed on in its signed offer, if its relay has them. */
@@ -503,7 +656,10 @@ function retryDelay(ms) {
   });
 }
 
+/** Follows the connection until it ends. Returns how long the picture lasted, in ms. */
 async function watch(connection, current, ended) {
+  let connectedAt = null;
+  const lasted = () => (connectedAt === null ? 0 : performance.now() - connectedAt);
   let last = null;
   let notConnected = 0;
   let wasConnected = false;
@@ -512,17 +668,23 @@ async function watch(connection, current, ended) {
   stallReset = false;
   for (let tick = 1; ; tick++) {
     await wait(500);
-    if (stopped || ended() || ['failed', 'closed'].includes(connection.connectionState)) return;
+    if (stopped || ended()) return lasted();
+    if (['failed', 'closed'].includes(connection.connectionState)) {
+      if (!wasConnected && connection.connectionState === 'failed') throw new Trouble(NO_ROUTE);
+      return lasted();
+    }
     if (connection.connectionState !== 'connected') {
       // Once the video has played, a drop of 4 seconds (or a network change) means starting over is faster
       // than waiting: the Mac accepts the same phone again straight away.
       notConnected += 0.5;
-      if (wasConnected && notConnected >= 1.5) show('Reconnecting…');
-      if (nudged || notConnected >= (wasConnected ? 4 : 15)) return;
+      if (wasConnected && notConnected >= 1.5) holdPicture();
+      if (nudged || (wasConnected && notConnected >= 4)) return lasted();
+      if (notConnected >= 15) throw new Trouble(NO_ROUTE);
       continue;
     }
     notConnected = 0;
     wasConnected = true;
+    connectedAt ??= performance.now();
     if (tick % 2) continue;
     const second = tick / 2;
     const reports = [...(await connection.getStats()).values()];
@@ -534,13 +696,14 @@ async function watch(connection, current, ended) {
     if (stallReset) stallReset = false, stalledFor = 0;
     else if (last && inbound.framesDecoded === last.framesDecoded) stalledFor += 1;
     else stalledFor = 0;
-    if (stalledFor >= 3) return;
-    if (!panel.hidden) wakeTopbar();
-    panel.hidden = true;
+    if (stalledFor >= 3) return lasted();
+    if (!video.paused && stalledFor === 0) {
+      if (resuming) offerControl(controls.enabled);
+      reveal();
+    }
     // Only a view-only session shows a line here; the numbers go to the Mac's log, not the screen.
     statsLine.hidden = !viewOnly;
     statsLine.textContent = viewOnlyReason;
-    topbar.hidden = false;
     if (last) {
       const seconds = (inbound.timestamp - last.timestamp) / 1000;
       const perFrame = (total, count) => {
@@ -559,17 +722,42 @@ async function watch(connection, current, ended) {
         processMs: perFrame('totalProcessingDelay', 'framesDecoded'),
         route: pairReport ? `${candidate(pairReport.localCandidateId)}-${candidate(pairReport.remoteCandidateId)}` : '?'
       };
+      route = !pairReport ? null : stats.route === 'host-host' ? 'on your local network'
+        : stats.route.includes('relay') ? 'through a relay' : 'over a direct connection';
+      const packets = (inbound.packetsReceived ?? 0) - (last.packetsReceived ?? 0);
+      const missing = Math.max(0, (inbound.packetsLost ?? 0) - (last.packetsLost ?? 0));
+      const changed = quality === 'auto' && auto.judge({
+        lost: missing / Math.max(1, packets + missing), rttMs: stats.rttMs,
+        frozenMs: ((inbound.totalFreezesDuration ?? 0) - (last.totalFreezesDuration ?? 0)) * 1000
+      });
+      if (changed) {
+        sendQuality();
+        showQuality();
+      }
       if (second % 5 === 0) current.send({ t: 'stats', ...stats, ...controls.inputStats() });
     }
     last = inbound;
   }
 }
 
+function endMessage() {
+  const minutes = endMinutes ?? 30;
+  const span = minutes % 60 ? `${minutes} minute${minutes === 1 ? '' : 's'}` : `${minutes / 60} hour${minutes === 60 ? '' : 's'}`;
+  return {
+    idle: `Your Mac ended the session after ${span} without use.`,
+    off: 'Remote access was turned off on your Mac.',
+    stopped: 'The session was ended on your Mac.',
+    replaced: 'MacRemote was opened somewhere else on this phone.'
+  }[endReason] ?? 'Your Mac ended the session.';
+}
+
 async function main() {
+  trouble = null;
   button.hidden = true;
   stopped = false;
   endedByMac = false;
   endReason = null;
+  endMinutes = null;
   const link = parsePairingLink(location.hash);
   if (link) {
     try {
@@ -582,8 +770,9 @@ async function main() {
     }
   }
   const pairing = await loadPairing();
+  await macs.use(pairing ?? null);
   if (!pairing) {
-    show('Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true, { state: 'off' });
+    show(macs.others ? 'Choose a Mac, or pair a new one.' : 'Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true, { state: 'off' });
     return;
   }
   let failures = 0;
@@ -601,12 +790,14 @@ async function main() {
         return;
       }
       if (!stopped) {
-        show(error instanceof NoAnswer ? NO_ANSWER : 'Can\'t reach your Mac. Trying again…', true, { busy: true });
+        trouble = error instanceof Trouble ? error.message : null;
+        show(trouble ?? 'Can\'t reach your Mac. Trying again…', true, { busy: true });
       }
     }
     if (endedByMac && endReason === 'removed') {
       // The Mac's owner removed this phone: the old pairing can never work again, so go straight to scanning.
-      await forgetPairing();
+      await forgetPairing(pairing.macId);
+      await macs.use(null);
       files.close();
       screens.detach();
       show('Your Mac removed this phone. To connect again, click Pair a Phone on your Mac and scan the code.', true);
@@ -615,9 +806,7 @@ async function main() {
     if (stopped || endedByMac) {
       files.close();
       screens.detach();
-      show(!endedByMac ? 'Disconnected.'
-        : endReason === 'idle' ? 'Your Mac ended the session after 30 minutes without use.' : 'Your Mac ended the session.',
-        false, { busy: false, state: 'off' });
+      show(stopped ? 'You disconnected from your Mac.' : endMessage(), false, { busy: false, state: 'off' });
       button.textContent = 'Connect';
       button.hidden = false;
       return;
@@ -630,7 +819,7 @@ async function main() {
 
 button.addEventListener('click', () => {
   if (button.textContent === 'Start Video') {
-    video.play().then(() => { button.hidden = true; panel.hidden = true; }, () => {});
+    video.play().then(() => { button.hidden = true; reveal(); }, () => {});
     return;
   }
   main();

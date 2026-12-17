@@ -125,14 +125,22 @@ final class SharedFolders: @unchecked Sendable {
         let modified: Date
     }
 
+    static let maxListed = 10_000
+
+    func list(folder id: String, names: [String]) throws -> [Entry] { try listing(folder: id, names: names).entries }
+
     /// Lists a folder's visible regular files and folders. Links that lead outside the shared folder are left out.
-    func list(folder id: String, names: [String]) throws -> [Entry] {
+    /// Very long folders stop at `maxListed` by name; `total` says how many items there really are.
+    func listing(folder id: String, names: [String]) throws -> (entries: [Entry], total: Int) {
         let (folder, url) = try resolve(folder: id, names: names)
         let root = URL(fileURLWithPath: folder.path).resolvingSymlinksInPath()
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         let items = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+            .filter { Self.isAllowedName($0.lastPathComponent) }
+        let shown = items.count <= Self.maxListed ? items
+            : Array(items.sorted { $0.lastPathComponent.localizedLowercase < $1.lastPathComponent.localizedLowercase }.prefix(Self.maxListed))
         var entries: [Entry] = []
-        for item in items.prefix(5000) where Self.isAllowedName(item.lastPathComponent) {
+        for item in shown {
             let target = item.resolvingSymlinksInPath()
             guard Self.isInside(target, root: root),
                   let values = try? target.resourceValues(forKeys: Set(keys)) else { continue }
@@ -143,6 +151,7 @@ final class SharedFolders: @unchecked Sendable {
                                      modified: values.contentModificationDate ?? .distantPast))
             }
         }
-        return entries.sorted { ($0.isFolder ? 0 : 1, $0.name.localizedLowercase) < ($1.isFolder ? 0 : 1, $1.name.localizedLowercase) }
+        entries.sort { ($0.isFolder ? 0 : 1, $0.name.localizedLowercase) < ($1.isFolder ? 0 : 1, $1.name.localizedLowercase) }
+        return (entries, items.count > Self.maxListed ? items.count : entries.count)
     }
 }

@@ -7,6 +7,13 @@
 - Is the relay address right? **Settings › Connection › Check and Use** checks that the relay answers.
 - After a restart, MacRemote only comes back if **Open MacRemote when you log in** is on. That setting needs the app installed in Applications.
 
+## The phone says the network is blocking the connection
+
+The phone reached your relay, but no direct route to the Mac opened. Some office, school, hotel and mobile networks do this.
+
+- Try another network: switch the phone between Wi-Fi and mobile data.
+- If it happens often, set up the fallback route once. See [A fallback for strict networks](install.md#optional-a-fallback-for-strict-networks). The picture stays encrypted, and the phone uses the fallback only when a direct route fails.
+
 ## Pointer and keys do nothing
 
 The phone shows the key bar, so the Mac offered control, but nothing reacts.
@@ -34,7 +41,7 @@ It reloads itself when it's opened after a deploy, and every 5 minutes while it 
 ## Picture lags or looks soft
 
 - While a phone is connected, the Mac's main window shows the route. A route through a relay adds delay. Home Wi-Fi normally connects directly.
-- On the phone, **Screen › Picture › Fast** sends a quarter as many pixels. It's useful on mobile data.
+- On the phone, **Screen › Picture › Automatic** switches between Sharp and Fast as the network changes. Choose **Fast** to stay on a quarter as many pixels, or **Sharp** to keep full detail.
 - Showing a single window instead of a whole display, from the **Screen** button, sends fewer pixels and makes small text bigger on the phone.
 
 ## The window I was showing disappeared

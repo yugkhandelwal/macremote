@@ -19,6 +19,8 @@ final class AppSettings {
     var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: "KeepAwake") } }
     /// End a session after this many minutes without use.
     var idleMinutes: Int { didSet { defaults.set(idleMinutes, forKey: "IdleMinutes") } }
+    /// Look for a new version once a day. Off until the owner turns it on, since it contacts GitHub.
+    var checkForUpdates: Bool { didSet { defaults.set(checkForUpdates, forKey: "CheckForUpdates") } }
     /// The relay's address, from the owner's own Cloudflare deployment.
     var serverURL: String { didSet { defaults.set(serverURL, forKey: "ServerURL") } }
     /// The first-run setup was finished or skipped.
@@ -32,6 +34,7 @@ final class AppSettings {
         startRemoteAccessAtLaunch = defaults.bool(forKey: "StartRemoteAccessAtLaunch")
         keepRunningInMenuBar = defaults.bool(forKey: "KeepRunningInMenuBar")
         keepAwake = defaults.bool(forKey: "KeepAwake")
+        checkForUpdates = defaults.bool(forKey: "CheckForUpdates")
         idleMinutes = Self.idleChoices.contains(defaults.integer(forKey: "IdleMinutes")) ? defaults.integer(forKey: "IdleMinutes") : 30
         serverURL = ProcessInfo.processInfo.environment["MACREMOTE_SERVER"] ?? UserDefaults.standard.string(forKey: "ServerURL") ?? ""
         if Self.testMode {

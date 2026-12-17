@@ -3,10 +3,17 @@
 //
 // Requests and replies are JSON text. File bytes are binary messages that start with the transfer's 4-byte id.
 import { Sha256 } from './sha256.js';
+import { randomNonce } from './identity.js';
+import { ask, createSheet, icon } from './sheet.js';
 
 const CHUNK = 64 * 1024;
 const HIGH_WATER = 4 * 1024 * 1024;
 const MAX_DOWNLOAD = 1024 * 1024 * 1024; // The phone holds a download until it is saved.
+const LOST = 'Connection lost';
+const RESUME_MS = 10 * 60 * 1000;        // How long a cut-off transfer waits for the connection. The Mac keeps uploads as long.
+const ANSWER_MS = 15000;                 // A listing that takes longer than this has been lost.
+const ROWS = 200;                        // Rows added at a time, so long folders open at once.
+const FILTER_FROM = 12;                  // Folders with at least this many items get a filter field.
 const BLOB_EVERY = 16 * 1024 * 1024;     // Received pieces are merged into a Blob this often, which the browser can keep on disk.
 
 export function formatSize(bytes) {
@@ -29,10 +36,30 @@ export function idOf(buffer) {
   return buffer.byteLength >= 4 ? new DataView(buffer).getUint32(0) : -1;
 }
 
+/** The icon for a file, from its name. */
+export function fileIcon(name) {
+  const extension = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? '';
+  for (const [kind, extensions] of Object.entries({
+    image: 'jpg jpeg png heic gif webp tiff svg psd raw dng',
+    video: 'mp4 mov m4v mkv avi webm',
+    audio: 'mp3 m4a wav aac flac aiff ogg',
+    archive: 'zip gz tar dmg pkg rar 7z xz',
+    text: 'txt md pdf doc docx pages rtf csv json html css js ts swift py xls xlsx numbers ppt pptx key log xml yml yaml'
+  })) if (extensions.split(' ').includes(extension)) return kind;
+  return 'file';
+}
 
-export function createFiles({ toast, onOpenChange }) {
+/** Files the Mac can usually draw a small picture of. */
+const PREVIEWED = /\.(jpe?g|png|heic|gif|webp|tiff?|svg|psd|dng|mp4|mov|m4v|pdf|pages|numbers|key|docx?|xlsx?|pptx?)$/i;
+
+export function createFiles({ toast }) {
   const button = document.querySelector('#files');
-  const sheet = document.querySelector('#files-sheet');
+  const element = document.querySelector('#files-sheet');
+  const sheet = createSheet(element);
+  const path = document.querySelector('#files-path');
+  const search = document.querySelector('#files-search');
+  const filter = document.querySelector('#files-filter');
+  const end = document.querySelector('#files-end');
   const title = document.querySelector('#files-title');
   const back = document.querySelector('#files-back');
   const upload = document.querySelector('#files-upload');
@@ -49,6 +76,24 @@ export function createFiles({ toast, onOpenChange }) {
   const incoming = new Map();  // id → download state
   let place = null;            // null: the list of shared folders; otherwise { folder, path }
   let uploads = Promise.resolve();
+  let can = new Set();         // what this Mac's files channel knows beyond the basics
+  const abandoned = [];        // uploads cancelled while disconnected, for the Mac to clear away
+  const resuming = new Set();  // called with the next open channel, or null when the wait is over
+
+  /** The next open channel, for a transfer that lost its own. Null after ten minutes, or once `signal` is aborted. */
+  function nextChannel(signal) {
+    if (channel?.readyState === 'open') return Promise.resolve(channel);
+    return new Promise(resolve => {
+      const done = found => {
+        clearTimeout(timer);
+        resuming.delete(done);
+        resolve(found);
+      };
+      const timer = setTimeout(done, RESUME_MS, null);
+      resuming.add(done);
+      signal.addEventListener('abort', () => done(null));
+    });
+  }
 
   function reply(id, types) {
     return new Promise((resolve, reject) => {
@@ -56,10 +101,18 @@ export function createFiles({ toast, onOpenChange }) {
     });
   }
 
-  function request(message, types) {
+  function request(message, types, timeout = 0) {
     if (channel?.readyState !== 'open') return Promise.reject(new Error('Not connected'));
     const id = nextId++;
     const answer = reply(id, types);
+    if (timeout) {
+      const waiter = waiting.get(id);
+      waiter.heard = () => {
+        clearTimeout(waiter.timer);
+        waiter.timer = setTimeout(() => waiting.delete(id) && waiter.reject(new Error('Your Mac didn’t answer.')), timeout);
+      };
+      waiter.heard();
+    }
     channel.send(JSON.stringify({ ...message, id }));
     return answer;
   }
@@ -74,10 +127,18 @@ export function createFiles({ toast, onOpenChange }) {
     if (!waiter) return;
     if (message.t === 'error') {
       waiting.delete(message.id);
+      clearTimeout(waiter.timer);
       return waiter.reject(new Error(message.error));
     }
     if (!waiter.types.includes(message.t)) return;
+    // Long folders arrive in pages; every page but the last says there's more.
+    if (message.t === 'list') {
+      (waiter.entries ??= []).push(...message.entries);
+      if (message.more) return waiter.heard?.();
+      message.entries = waiter.entries;
+    }
     waiting.delete(message.id);
+    clearTimeout(waiter.timer);
     waiter.resolve(message);
   }
 
@@ -88,88 +149,197 @@ export function createFiles({ toast, onOpenChange }) {
 
   // MARK: Browsing
 
-  function entryRow(label, detail, onTap, folder) {
+  let items = [];      // everything in the folder being shown
+  let matching = [];   // the part the filter lets through
+  let rendered = 0;
+
+  function entryRow({ label, detail, image, kind = '', open = false, preview = null, onTap }) {
     const item = document.createElement('li');
     const row = document.createElement('button');
-    row.className = folder ? 'entry folder' : 'entry';
+    row.className = `entry ${kind}`;
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = label;
-    row.append(name);
+    row.append(icon(image), name);
     if (detail) {
       const small = document.createElement('span');
       small.className = 'detail';
       small.textContent = detail;
       row.append(small);
     }
+    if (open) row.append(icon('chevron'));
     row.addEventListener('click', onTap);
     item.append(row);
+    if (preview && can.has('thumb')) {
+      item.preview = preview;
+      previewing.observe(item);
+    }
     return item;
   }
 
-  async function show(next) {
-    place = next;
-    back.hidden = !place;
-    upload.hidden = !place;
-    title.textContent = place ? (place.path.at(-1) ?? place.folder.name) : 'Files';
-    note.hidden = true;
-    if (warning) warning.hidden = !place?.folder.whole;
+  // Previews are asked for only when their row is on screen, a few at a time, and kept while the page is open.
+  const previews = new Map();
+  let previewQueue = [];
+  let previewsWaiting = 0;
+  const previewing = new IntersectionObserver(seen => {
+    for (const { target, isIntersecting } of seen) {
+      if (isIntersecting) previewQueue.push(target);
+      else previewQueue = previewQueue.filter(item => item !== target);
+    }
+    loadPreviews();
+  }, { root: element, rootMargin: '100px' });
+
+  async function loadPreviews() {
+    while (previewsWaiting < 3 && previewQueue.length) {
+      const item = previewQueue.shift();
+      previewing.unobserve(item);
+      if (!item.isConnected) continue;
+      const { at, entry } = item.preview;
+      const key = JSON.stringify([at.folder.id, at.path, entry.n, entry.m, entry.s]);
+      previewsWaiting++;
+      try {
+        if (!previews.has(key)) {
+          const { jpg } = await request({ t: 'thumb', folder: at.folder.id, path: [...at.path, entry.n] }, ['thumb'], ANSWER_MS);
+          if (previews.size > 400) previews.delete(previews.keys().next().value);
+          previews.set(key, jpg);
+        }
+        const image = document.createElement('img');
+        image.className = 'preview';
+        image.alt = '';
+        image.src = `data:image/jpeg;base64,${previews.get(key)}`;
+        item.querySelector('.icon')?.replaceWith(image);
+      } catch {} // the icon stays
+      previewsWaiting--;
+    }
+  }
+
+  function itemRow(at, entry) {
+    if (entry.d) {
+      return entryRow({
+        label: entry.n, image: 'folder', kind: 'folder', open: true,
+        onTap: () => show({ folder: at.folder, path: [...at.path, entry.n] }, 'push')
+      });
+    }
+    const date = new Date(entry.m * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return entryRow({ label: entry.n, detail: `${formatSize(entry.s)} · ${date}`, image: fileIcon(entry.n),
+      preview: PREVIEWED.test(entry.n) ? { at, entry } : null, onTap: () => download(at, entry) });
+  }
+
+  function addRows() {
+    if (!place || rendered >= matching.length) return;
+    list.append(...matching.slice(rendered, rendered + ROWS).map(entry => itemRow(place, entry)));
+    rendered += ROWS;
+  }
+  new IntersectionObserver(seen => { if (seen.some(entry => entry.isIntersecting)) addRows(); },
+    { root: element, rootMargin: '600px' }).observe(end);
+
+  function say(text) {
+    note.textContent = text;
+    note.hidden = !text;
+  }
+
+  function render() {
+    const words = filter.value.trim().toLocaleLowerCase();
+    matching = words ? items.filter(entry => entry.n.toLocaleLowerCase().includes(words)) : items;
+    rendered = 0;
     list.replaceChildren();
+    addRows();
+    if (!matching.length) say(words ? `Nothing here matches “${filter.value.trim()}”.` : 'This folder is empty.');
+    else if (!words && place.total > items.length) say(`Showing the first ${items.length.toLocaleString()} of ${place.total.toLocaleString()} items.`);
+    else say('');
+  }
+  filter.addEventListener('input', render);
+  filter.addEventListener('keydown', event => { if (event.key === 'Enter') filter.blur(); });
+
+  /** Where this folder is: each step can be tapped to go back to it. */
+  function showPath() {
+    path.hidden = !place;
+    if (!place) return;
+    const steps = [{ name: 'Files', to: null },
+      ...[place.folder.name, ...place.path].map((name, depth) => ({ name, to: { folder: place.folder, path: place.path.slice(0, depth) } }))];
+    path.replaceChildren(...steps.flatMap((step, index) => {
+      if (index === steps.length - 1) {
+        const here = document.createElement('span');
+        here.textContent = step.name;
+        here.setAttribute('aria-current', 'page');
+        return [here];
+      }
+      const link = document.createElement('button');
+      link.textContent = step.name;
+      link.addEventListener('click', () => show(step.to, 'pop'));
+      return [link, icon('chevron')];
+    }));
+    path.scrollLeft = path.scrollWidth;
+  }
+
+  /** Slides the new list in from the side it's on. */
+  function slide(motion) {
+    list.classList.remove('push', 'pop');
+    if (!motion) return;
+    list.getBoundingClientRect();
+    list.classList.add(motion);
+  }
+
+  async function show(next, motion = '') {
+    const refresh = next === place && !motion && list.children.length > 0;
+    place = next;
+    const shown = place;
+    back.hidden = upload.hidden = !place;
+    title.textContent = place ? (place.path.at(-1) ?? place.folder.name) : 'Files';
+    warning.hidden = !place?.folder.whole;
+    showPath();
+    let waitingRows = null;
+    if (!refresh) {
+      say('');
+      items = [];
+      filter.value = '';
+      search.hidden = true;
+      list.replaceChildren();
+      element.scrollTop = 0;
+      // Only a wait long enough to notice gets placeholder rows.
+      waitingRows = setTimeout(() => {
+        if (place !== shown) return;
+        list.replaceChildren(...Array.from({ length: 5 }, () => Object.assign(document.createElement('li'), { className: 'placeholder', ariaHidden: 'true' })));
+      }, 200);
+    }
     try {
-      if (!place) {
-        const { folders } = await request({ t: 'folders' }, ['folders']);
-        if (place) return;
-        if (!folders.length) {
-          note.textContent = 'No folders are shared yet. On your Mac, open MacRemote and click Share… next to Shared folders.';
-          note.hidden = false;
-        }
-        for (const folder of folders) {
-          const row = entryRow(folder.name, folder.whole ? '⚠︎ Every file on your Mac' : null, () => show({ folder, path: [] }), true);
-          if (folder.whole) row.firstChild.classList.add('whole');
-          list.append(row);
-        }
-        if (warning) warning.hidden = !folders.some(folder => folder.whole);
-        return;
+      if (!shown) {
+        const { folders, can: abilities } = await request({ t: 'folders' }, ['folders'], ANSWER_MS);
+        can = new Set(Array.isArray(abilities) ? abilities : []);
+        if (place !== shown) return;
+        say(folders.length ? '' : 'No folders are shared yet. On your Mac, open MacRemote, go to Shared Files and click Share a Folder.');
+        list.replaceChildren(...folders.map(folder => entryRow({
+          label: folder.name, detail: folder.whole ? 'Every file on your Mac' : null, image: folder.whole ? 'warning' : 'folder',
+          kind: folder.whole ? 'folder whole' : 'folder', open: true, onTap: () => show({ folder, path: [] }, 'push')
+        })));
+        warning.hidden = !folders.some(folder => folder.whole);
+      } else {
+        const { entries, total } = await request({ t: 'list', folder: shown.folder.id, path: shown.path }, ['list'], ANSWER_MS);
+        if (place !== shown) return;
+        items = entries;
+        shown.total = total ?? entries.length;
+        search.hidden = entries.length < FILTER_FROM;
+        render();
       }
-      const shown = place;
-      const { entries } = await request({ t: 'list', folder: place.folder.id, path: place.path }, ['list']);
-      if (place !== shown) return;
-      if (!entries.length) {
-        note.textContent = 'This folder is empty.';
-        note.hidden = false;
-      }
-      for (const entry of entries) {
-        if (entry.d) {
-          list.append(entryRow(entry.n, null, () => show({ folder: shown.folder, path: [...shown.path, entry.n] }), true));
-        } else {
-          const date = new Date(entry.m * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-          list.append(entryRow(entry.n, `${formatSize(entry.s)} · ${date}`, () => download(shown, entry), false));
-        }
-      }
+      slide(motion);
     } catch (error) {
-      note.textContent = error.message;
-      note.hidden = false;
+      if (place !== shown) return;
+      say(error.message);
+      list.replaceChildren(entryRow({ label: 'Try Again', image: 'folder', kind: 'folder', onTap: () => show(shown, 'push') }));
+    } finally {
+      clearTimeout(waitingRows);
     }
   }
 
   back.addEventListener('click', () => {
-    if (!place) return;
-    show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null);
+    if (place) show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
   });
 
-  function open() {
-    sheet.hidden = false;
-    onOpenChange?.(true);
+  button.addEventListener('click', () => {
+    sheet.open();
     show(place);
-  }
-
-  function close() {
-    sheet.hidden = true;
-    onOpenChange?.(false);
-  }
-
-  button.addEventListener('click', open);
-  done.addEventListener('click', close);
+  });
+  done.addEventListener('click', sheet.close);
 
   // MARK: Transfers
 
@@ -178,7 +348,8 @@ export function createFiles({ toast, onOpenChange }) {
     row.className = 'transfer';
     const label = document.createElement('span');
     label.className = 'name';
-    label.textContent = `${direction} ${name}`;
+    label.textContent = name;
+    label.setAttribute('aria-label', `${direction === 'upload' ? 'Uploading' : 'Downloading'} ${name}`);
     const status = document.createElement('span');
     status.className = 'detail';
     const bar = document.createElement('progress');
@@ -186,7 +357,7 @@ export function createFiles({ toast, onOpenChange }) {
     bar.value = 0;
     const action = document.createElement('button');
     action.textContent = 'Cancel';
-    row.append(label, bar, status, action);
+    row.append(icon(direction), label, bar, status, action);
     transfers.prepend(row);
     transfers.hidden = false;
     return {
@@ -194,6 +365,7 @@ export function createFiles({ toast, onOpenChange }) {
         bar.value = total ? done / total : 0;
         status.textContent = `${formatSize(done)} of ${formatSize(total)}`;
       },
+      wait() { status.textContent = 'Waiting to reconnect. It continues where it stopped.'; },
       end(text, { keep = false } = {}) {
         bar.hidden = true;
         status.textContent = text;
@@ -208,28 +380,39 @@ export function createFiles({ toast, onOpenChange }) {
   }
 
   function download(at, entry) {
-    if (entry.s > MAX_DOWNLOAD) return toast(`Files over ${formatSize(MAX_DOWNLOAD)} are too big to download to the phone`);
-    if (channel?.readyState !== 'open') return toast('Not connected');
-    const id = nextId++;
-    const row = transferRow(entry.n, '↓');
-    const blobs = [];
+    if (entry.s > MAX_DOWNLOAD) return toast(`Files over ${formatSize(MAX_DOWNLOAD)} are too big to download to the phone`, 'error');
+    if (channel?.readyState !== 'open') return toast('Not connected', 'error');
+    const row = transferRow(entry.n, 'download');
+    const cancelled = new AbortController();
+    let id = 0;
+    let blobs = [];
     let parts = [];
     let pending = 0;
-    const hash = new Sha256();
+    let hash = new Sha256();
     let received = 0;
     let size = entry.s;
+    let modified = null;
     let finished = false;
+
+    const startOver = () => {
+      blobs = [];
+      parts = [];
+      pending = received = 0;
+      hash = new Sha256();
+    };
     const stop = text => {
       finished = true;
       incoming.delete(id);
       waiting.delete(id);
+      startOver();
       row.end(text);
     };
     row.action.onclick = () => {
-      channel?.readyState === 'open' && channel.send(JSON.stringify({ t: 'cancel', id }));
+      cancelled.abort();
+      if (channel?.readyState === 'open') channel.send(JSON.stringify({ t: 'cancel', id }));
       stop('Cancelled');
     };
-    incoming.set(id, {
+    const transfer = {
       add(bytes) {
         hash.update(bytes);
         parts.push(bytes);
@@ -242,27 +425,46 @@ export function createFiles({ toast, onOpenChange }) {
         received += bytes.byteLength;
         row.progress(received, size);
       },
-      async finish(message) {
+      finish(message) {
         if (finished) return;
         if (message.t === 'error') return stop(message.error);
         incoming.delete(id);
         const file = new File([...blobs, ...parts], entry.n, { type: 'application/octet-stream' });
-        parts = [];
         if (file.size !== message.size || hash.hex() !== message.sha256) {
           return stop('The file was damaged on the way. Try again.');
         }
         finished = true;
+        parts = blobs = [];
         row.end(`${formatSize(file.size)} · ready`, { keep: true });
         row.action.textContent = 'Save';
         row.action.onclick = () => save(file);
       },
-      fail(text) { if (!finished) stop(text); }
-    });
-    reply(id, ['file']).then(message => {
-      size = message.size;
-      row.progress(0, size);
-    }, error => stop(error.message));
-    channel.send(JSON.stringify({ t: 'get', id, folder: at.folder.id, path: [...at.path, entry.n] }));
+      /** The connection went away: carry on from here when it's back. */
+      async fail(text) {
+        if (finished) return;
+        incoming.delete(id);
+        if (!can.has('resume')) return stop(text);
+        row.wait();
+        if (await nextChannel(cancelled.signal)) begin();
+        else if (!finished) stop(text);
+      }
+    };
+    function begin() {
+      id = nextId++;
+      incoming.set(id, transfer);
+      const from = modified === null ? 0 : received;
+      reply(id, ['file']).then(message => {
+        // The Mac starts over if the file has changed meanwhile.
+        if ((message.from ?? 0) !== received) startOver();
+        size = message.size;
+        modified = message.m ?? null;
+        row.progress(received, size);
+      }, error => { if (incoming.has(id)) stop(error.message); });
+      channel.send(JSON.stringify({
+        t: 'get', id, folder: at.folder.id, path: [...at.path, entry.n], ...(from && { from, size, m: modified })
+      }));
+    }
+    begin();
   }
 
   async function save(file) {
@@ -292,58 +494,95 @@ export function createFiles({ toast, onOpenChange }) {
   });
 
   async function send(at, file) {
-    const row = transferRow(file.name, '↑');
+    const row = transferRow(file.name, 'upload');
+    const cancelled = new AbortController();
+    const { signal } = cancelled;
+    // Names this upload, so the Mac can find what it already has after a lost connection.
+    const token = randomNonce();
     let id = 0;
-    let cancelled = false;
+    let replace = false;
+    let finishing = false;
     row.action.onclick = () => {
-      cancelled = true;
-      if (id && channel?.readyState === 'open') channel.send(JSON.stringify({ t: 'cancel', id }));
+      cancelled.abort();
+      if (id && channel?.readyState === 'open') channel.send(JSON.stringify({ t: 'cancel', id, token }));
+      else if (id) abandoned.push(token);
       row.end('Cancelled');
     };
-    try {
-      const hash = new Sha256();
-      const details = { t: 'put', folder: at.folder.id, path: at.path, name: file.name, size: file.size };
+    const put = () => {
       id = nextId;
-      let answer = await request({ ...details, replace: false }, ['ready', 'exists']);
+      return request({ t: 'put', folder: at.folder.id, path: at.path, name: file.name, size: file.size, replace, token }, ['ready', 'exists']);
+    };
+
+    /** Sends the file, or what's left of it. Throws LOST when the connection goes. */
+    async function attempt() {
+      let answer = await put();
       if (answer.t === 'exists') {
-        if (cancelled) return;
-        if (!confirm(`“${file.name}” already exists in this folder on your Mac. Replace it?`)) return row.end('Kept the Mac’s copy');
-        id = nextId;
-        answer = await request({ ...details, replace: true }, ['ready', 'exists']);
+        if (signal.aborted) return;
+        if (finishing) throw new Error('The connection dropped just as this finished. Check the folder on your Mac.');
+        replace = await ask({
+          title: `Replace “${file.name}”?`, detail: 'Your Mac already has a file with this name in this folder. Replacing it can’t be undone here.',
+          confirm: 'Replace', cancel: 'Keep the Mac’s File', danger: true
+        });
+        if (signal.aborted) return;
+        if (!replace) return row.end('Kept the Mac’s file');
+        answer = await put();
         if (answer.t !== 'ready') throw new Error('The Mac refused to replace it');
       }
+      const have = answer.have ?? 0;
+      const hash = new Sha256();
       const sending = channel;
       sending.bufferedAmountLowThreshold = HIGH_WATER / 4;
-      for (let offset = 0; offset < file.size; offset += CHUNK) {
-        if (cancelled) return;
-        if (channel !== sending || sending.readyState !== 'open') throw new Error('Connection lost');
+      for (let offset = 0; offset < file.size;) {
+        if (signal.aborted) return;
+        if (channel !== sending || sending.readyState !== 'open') throw new Error(LOST);
         if (sending.bufferedAmount > HIGH_WATER) {
           // Also wake on close: a dropped connection never drains, and this upload would block every later one.
           await new Promise(resolve => {
             sending.addEventListener('bufferedamountlow', resolve, { once: true });
             sending.addEventListener('close', resolve, { once: true });
           });
+          continue;
         }
-        const piece = await file.slice(offset, offset + CHUNK).arrayBuffer();
+        // What the Mac already has is only read again here, so the checksum covers the whole file.
+        const end = Math.min(file.size, offset + CHUNK, offset < have ? have : Infinity);
+        const piece = await file.slice(offset, end).arrayBuffer();
         hash.update(piece);
-        sending.send(withId(id, piece));
-        row.progress(Math.min(offset + CHUNK, file.size), file.size);
+        if (offset >= have) {
+          if (sending.readyState !== 'open') throw new Error(LOST);
+          sending.send(withId(id, piece));
+        }
+        offset = end;
+        row.progress(Math.max(offset, have), file.size);
       }
-      if (cancelled) return;
+      if (signal.aborted) return;
+      if (sending.readyState !== 'open') throw new Error(LOST);
       const saved = reply(id, ['saved', 'exists']);
+      finishing = true;
       sending.send(JSON.stringify({ t: 'end', id, sha256: hash.hex() }));
       const result = await saved;
       if (result.t !== 'saved') throw new Error('A file with that name appeared meanwhile. Try again.');
       row.end(`Saved on your Mac · ${formatSize(file.size)}`);
-      if (place === at && !sheet.hidden) show(at);
-    } catch (error) {
-      if (!cancelled) row.end(error.message);
+      if (place === at && sheet.isOpen) show(at);
+    }
+
+    for (;;) {
+      try {
+        return await attempt();
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error.message !== LOST || !can.has('resume')) return row.end(error.message);
+        row.wait();
+        if (!await nextChannel(signal)) return signal.aborted || row.end(LOST);
+      }
     }
   }
 
   function failAll(text) {
     for (const download of [...incoming.values()]) download.fail(text);
-    for (const waiter of waiting.values()) waiter.reject(new Error(text));
+    for (const waiter of waiting.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error(text));
+    }
     waiting.clear();
   }
 
@@ -352,18 +591,24 @@ export function createFiles({ toast, onOpenChange }) {
       channel = next;
       channel.binaryType = 'arraybuffer';
       channel.addEventListener('message', onMessage);
-      channel.addEventListener('close', () => { if (channel === next) failAll('Connection lost'); });
+      channel.addEventListener('close', () => { if (channel === next) failAll(LOST); });
       button.hidden = false;
-      if (!sheet.hidden) show(place);
+      const ready = () => {
+        for (const token of abandoned.splice(0)) next.send(JSON.stringify({ t: 'cancel', id: nextId++, token }));
+        for (const resume of [...resuming]) resume(next);
+        if (sheet.isOpen) show(place);
+      };
+      if (channel.readyState === 'open') ready();
+      else channel.addEventListener('open', ready, { once: true });
     },
     detach() {
       if (!channel) return;
       channel.removeEventListener('message', onMessage);
       channel = null;
-      failAll('Connection lost');
+      failAll(LOST);
       button.hidden = true;
     },
-    close
+    close: sheet.close
   };
 }
 
