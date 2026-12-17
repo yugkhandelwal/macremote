@@ -11,6 +11,12 @@ protocol FrameSource: AnyObject {
     func stop() async
     /// Sharp sends the display's real pixels; otherwise half as many each way, which encodes about 20 ms faster.
     func setSharp(_ sharp: Bool) async
+    /// Whether the picture includes the pointer. Off while the phone draws its own.
+    func setShowsCursor(_ shows: Bool) async
+    /// Takes MacRemote's own private windows out of the picture again after one has opened. Throws if it can't.
+    func refresh() async throws
+    /// What's being shown.
+    var target: CaptureTarget { get }
     /// Switches what's shown, without restarting the stream. Returns a name for it.
     func select(_ target: CaptureTarget) async throws -> String
     /// Called when a shown window closes; capture has already gone back to the main display.
@@ -46,6 +52,7 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     private var configuration: SCStreamConfiguration?
     private var pixels = (width: 0, height: 0)
     private var sharp = true
+    private var showsCursor = true
     private(set) var target: CaptureTarget
     private var switching = false
 
@@ -63,7 +70,7 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         configuration.height = size.height
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(streamFrameRate))
         configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        configuration.showsCursor = true
+        configuration.showsCursor = showsCursor
         configuration.queueDepth = 5
         let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
@@ -78,7 +85,7 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         timer.setEventHandler { [weak self] in
             guard let self else { return }
             self.ticks += 1
-            if self.ticks % 5 == 0 { self.followWindow() }
+            if self.ticks % 5 == 0 { self.followWindow(); self.followDisplay() }
             guard let latest = self.latest,
                   DispatchTime.now().uptimeNanoseconds - self.latestSent.uptimeNanoseconds > 180_000_000 else { return }
             self.send(latest)
@@ -96,11 +103,11 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     }
 
     func select(_ target: CaptureTarget) async throws -> String {
-        let (filter, name) = try await makeFilter(for: target)
-        guard let stream, let configuration else { throw CapabilityProbeError.noDisplay }
         switching = true
         defer { switching = false }
-        self.target = target
+        let (filter, name) = try await makeFilter(for: target)
+        guard let stream, let configuration else { throw CapabilityProbeError.noDisplay }
+        if case .window = target { self.target = target }
         let size = captureSize()
         configuration.width = size.width
         configuration.height = size.height
@@ -123,7 +130,9 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
             let mode = CGDisplayCopyDisplayMode(display.displayID)
             pixels = (mode?.pixelWidth ?? display.width, mode?.pixelHeight ?? display.height)
             frame.current = CGDisplayBounds(display.displayID)
-            return (SCContentFilter(display: display, excludingWindows: []), CaptureSources.displayName(display.displayID))
+            // The display asked for may be gone; remember the one really shown, so it can be followed.
+            self.target = .display(display.displayID)
+            return (SCContentFilter(display: display, excludingWindows: PrivateWindows.among(content.windows)), CaptureSources.displayName(display.displayID))
         case let .window(id):
             guard let window = content.windows.first(where: { $0.windowID == id }) else {
                 throw RemoteController.Failure("That window has closed")
@@ -135,6 +144,19 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
             let title = window.title.flatMap { $0.isEmpty ? nil : $0 }
             return (SCContentFilter(desktopIndependentWindow: window), title.map { "\(app) — \($0)" } ?? app)
         }
+    }
+
+    func refresh() async throws {
+        guard case .display = target, let stream else { return }
+        // A window that has just opened takes a moment to be listed.
+        for _ in 0..<20 {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            if PrivateWindows.among(content.windows).count >= PrivateWindows.count {
+                return try await stream.updateContentFilter(makeFilter(for: target).0)
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw RemoteController.Failure("macOS didn't let MacRemote keep the curtain out of the picture.")
     }
 
     private func setWindowPixels(_ rect: CGRect) {
@@ -156,6 +178,28 @@ final class ScreenSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         frame.current = rect
         guard rect.size != old.size, let stream, let configuration else { return }
         setWindowPixels(rect)
+        let size = captureSize()
+        configuration.width = size.width
+        configuration.height = size.height
+        Task { try? await stream.updateConfiguration(configuration) }
+    }
+
+    /// Keeps the picture and taps right when the shown display changes resolution or arrangement, and moves to
+    /// the main display if the shown one is unplugged.
+    private func followDisplay() {
+        guard case let .display(id) = target, !switching else { return }
+        guard CGDisplayIsOnline(id) != 0 else {
+            Task {
+                let target = CaptureTarget.mainDisplay
+                if let name = try? await self.select(target) { self.onTargetChange?(target, name) }
+            }
+            return
+        }
+        guard let mode = CGDisplayCopyDisplayMode(id) else { return }
+        let bounds = CGDisplayBounds(id)
+        if bounds != frame.current { frame.current = bounds }
+        guard (mode.pixelWidth, mode.pixelHeight) != (pixels.width, pixels.height), let stream, let configuration else { return }
+        pixels = (mode.pixelWidth, mode.pixelHeight)
         let size = captureSize()
         configuration.width = size.width
         configuration.height = size.height
@@ -194,6 +238,15 @@ extension ScreenSource {
         let size = captureSize()
         configuration.width = size.width
         configuration.height = size.height
+        try? await stream.updateConfiguration(configuration)
+    }
+}
+
+extension ScreenSource {
+    func setShowsCursor(_ shows: Bool) async {
+        showsCursor = shows
+        guard let stream, let configuration, configuration.showsCursor != shows else { return }
+        configuration.showsCursor = shows
         try? await stream.updateConfiguration(configuration)
     }
 }
@@ -274,7 +327,12 @@ final class SyntheticSource: FrameSource, @unchecked Sendable {
         timer = nil
     }
 
+    func refresh() async throws {}
+
+    func setShowsCursor(_ shows: Bool) async { print("pointer in picture: \(shows)") }
+
     func setSharp(_ sharp: Bool) async {
+        print("quality \(sharp ? "sharp" : "fast")")
         queue.async { self.size = sharp ? CaptureSize.fit(width: 3024, height: 1964) : CaptureSize.fit(width: 1512, height: 982) }
     }
 

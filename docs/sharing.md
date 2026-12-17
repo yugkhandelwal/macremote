@@ -51,7 +51,7 @@ Send them `docs/setup-guide.md`, or a PDF of it. It covers everything they need:
 
 ## Updates
 
-Run `tools/make-dmg.sh` again and send the new DMG. They quit MacRemote, drag the new copy onto Applications and choose Replace. Their pairings, settings and permissions carry over.
+From 0.9, people can update in **Settings** once you publish a release whose DMG is named `MacRemote.dmg` and whose tag is the app's version, such as `v0.9.0`. For older versions, run `tools/make-dmg.sh` again and send the new DMG. They quit MacRemote, drag the new copy onto Applications and choose Replace. Their pairings, settings and permissions carry over.
 
 That works because every build is signed with the same **MacRemote Local Signing** certificate in your keychain. Keep that certificate safe and never send it to anyone. If you lose it and make a new one, everyone has to allow Screen Recording and Accessibility again after their next update.
 

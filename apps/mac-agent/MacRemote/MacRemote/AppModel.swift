@@ -21,6 +21,10 @@ final class AppModel {
     private(set) var startupError: String?
     private(set) var state = RemoteController.State.off
     private(set) var status = ""
+    /// Why the relay can't be reached, while remote access is on and it keeps failing.
+    private(set) var relayProblem: String?
+    /// The newest things in the activity log that a person would want to see, newest first.
+    private(set) var recent: [ActivityLog.Event] = []
     private(set) var pairingLink: String?
     private(set) var pairingExpires: Date?
     private(set) var session: RemoteController.SessionSummary?
@@ -31,6 +35,9 @@ final class AppModel {
     private(set) var launchAtLogin = false
     private(set) var relayCheck: (ok: Bool, text: String)?
     private(set) var checkingRelay = false
+
+    /// The phone this Mac is watching its screen for, if any.
+    private(set) var watch: Watcher.Watch?
 
     /// Set by the app delegate: asks the owner to approve a phone.
     @ObservationIgnored var approvePairing: (_ name: String, _ code: String) async -> Bool? = { _, _ in nil }
@@ -57,6 +64,10 @@ final class AppModel {
                 self?.pairingExpires = link == nil ? nil : Date().addingTimeInterval(300)
             }
             remote.onSession = { [weak self] summary in self?.session = summary }
+            remote.onWatch = { [weak self] watch in self?.watch = watch }
+            remote.onRelayProblem = { [weak self] problem in self?.relayProblem = problem }
+            remote.log.onRecord = { [weak self] in Task { @MainActor in self?.reloadRecent() } }
+            reloadRecent()
             remote.onListsChanged = { [weak self] in self?.reloadLists() }
             remote.approvePairing = { [weak self] name, code in await self?.approvePairing(name, code) ?? nil }
             reloadLists()
@@ -82,7 +93,23 @@ final class AppModel {
     }
 
     func cancelPairing() { remote?.cancelPairing() }
-    func disconnect() { remote?.endSession(reason: "Disconnected") }
+    func disconnect() { remote?.endSession(reason: "Disconnected", phoneReason: .stopped) }
+    func retryRelay() { remote?.reconnectNow() }
+    private func reloadRecent() { recent = remote?.log.recent(6) ?? [] }
+
+    func renamePhone(_ phone: PairedPhone, to name: String) {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        do { try remote?.updatePhone(id: phone.id, name: name) } catch { status = "Couldn't rename the phone: \(error.localizedDescription)" }
+    }
+
+    func setControl(_ phone: PairedPhone, _ control: Bool) {
+        do {
+            try remote?.updatePhone(id: phone.id, control: control)
+            status = control ? "\(phone.name) can now control this Mac" : "\(phone.name) can now only view this Mac"
+        } catch {
+            status = "Couldn't change access: \(error.localizedDescription)"
+        }
+    }
 
     func removePhone(_ phone: PairedPhone) {
         remote?.removePhone(id: phone.id)
@@ -177,6 +204,52 @@ final class AppModel {
         task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", path]
         try? task.run()
         NSApplication.shared.terminate(nil)
+    }
+
+    // MARK: Updates
+
+    enum UpdateState: Equatable {
+        case idle, checking, current
+        case available(Updater.Release)
+        case installing(Updater.Release)
+        /// In place; takes over when MacRemote reopens.
+        case installed(String)
+        case failed(String)
+    }
+    private(set) var update = UpdateState.idle
+
+    func checkForUpdate(quietly: Bool = false) async {
+        switch update {
+        case .checking, .installing, .installed: return
+        default: break
+        }
+        if !quietly { update = .checking }
+        do {
+            let release = try await Updater().check()
+            update = release.map(UpdateState.available) ?? .current
+        } catch {
+            if !quietly { update = .failed(error.localizedDescription) }
+        }
+    }
+
+    func installUpdate() async {
+        guard case let .available(release) = update else { return }
+        update = .installing(release)
+        do {
+            try await Updater().install(release)
+            update = .installed(release.version)
+            remote?.log.record("Installed MacRemote \(release.version); it starts when MacRemote reopens")
+        } catch {
+            update = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Checks at launch and then daily, while the owner wants that.
+    func watchForUpdates() async {
+        while !Task.isCancelled {
+            if settings.checkForUpdates { await checkForUpdate(quietly: true) }
+            try? await Task.sleep(for: .seconds(24 * 3600))
+        }
     }
 
     // MARK: Login item

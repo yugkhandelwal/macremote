@@ -18,8 +18,13 @@ final class InputController: @unchecked Sendable {
     private var window = (start: 0.0, count: 0)
     private var enabled = true
     private var lastCursorReport = 0.0
-    /// Called with the pointer's position within the shown picture (0–1), at most 30 times a second.
-    var onCursor: ((Double, Double) -> Void)?
+    /// Called with the pointer's position within the shown picture (0–1; outside that range when it's on another
+    /// display) and the number of the last position applied, at most 30 times a second.
+    var onCursor: ((Double, Double, Int) -> Void)?
+    /// The newest numbered position applied. Positions can arrive late on the pointer channel; older ones are ignored.
+    private var lastNumber = 0
+    private var reporter: DispatchSourceTimer?
+    private var reported = (point: CGPoint(x: -1, y: -1), bounds: CGRect.null, number: -1)
 
     /// With `dryRun`, events are printed instead of posted, so tests never move the real pointer.
     init(dryRun: Bool, frame: TargetFrame) {
@@ -46,8 +51,32 @@ final class InputController: @unchecked Sendable {
     func stop() {
         queue.sync {
             enabled = false
+            reporter?.cancel()
+            reporter = nil
             releaseAll()
         }
+    }
+
+    /// The phone draws the pointer itself: keep telling it where the pointer is, whoever moves it.
+    func reportCursor(_ on: Bool) {
+        queue.async { [self] in
+            reporter?.cancel()
+            reporter = nil
+            guard on, enabled else { return }
+            reported.number = -1
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now(), repeating: 1.0 / 30)
+            timer.setEventHandler { [weak self] in self?.report() }
+            timer.resume()
+            reporter = timer
+        }
+    }
+
+    private func report() {
+        let point = cursor, bounds = displayBounds
+        guard bounds.width > 0, bounds.height > 0, (point, bounds, lastNumber) != (reported.point, reported.bounds, reported.number) else { return }
+        reported = (point, bounds, lastNumber)
+        onCursor?((point.x - bounds.minX) / bounds.width, (point.y - bounds.minY) / bounds.height, lastNumber)
     }
 
     private func withinRateLimit() -> Bool {
@@ -67,6 +96,10 @@ final class InputController: @unchecked Sendable {
             moveTo(CGPoint(x: current.x + dx * bounds.width, y: current.y + dy * bounds.width), flags: flags)
         case "moveTo":
             guard let x = number(message["x"]), let y = number(message["y"]) else { return }
+            if let number = (message["n"] as? NSNumber)?.intValue {
+                guard number > lastNumber else { return }
+                lastNumber = number
+            }
             let bounds = displayBounds
             moveTo(CGPoint(x: bounds.minX + x * bounds.width, y: bounds.minY + y * bounds.height), flags: flags)
         case "down", "up", "click":
@@ -104,7 +137,13 @@ final class InputController: @unchecked Sendable {
     }
 
     private var displayBounds: CGRect { frame.current }
-    private var cursor: CGPoint { CGEvent(source: nil)?.location ?? .zero }
+    /// Where the pointer is. macOS applies a posted move a moment later, so just after one, trust what was posted;
+    /// otherwise a tap's click could land where the pointer used to be.
+    private var cursor: CGPoint {
+        if ProcessInfo.processInfo.systemUptime - lastMove.time < (dryRun ? .infinity : 0.1) { return lastMove.point }
+        return CGEvent(source: nil)?.location ?? .zero
+    }
+    private var lastMove = (time: -1.0, point: CGPoint.zero)
 
     private func moveTo(_ target: CGPoint, flags: CGEventFlags) {
         let bounds = displayBounds
@@ -116,11 +155,12 @@ final class InputController: @unchecked Sendable {
         post(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button),
              flags: flags, label: "\(type == .mouseMoved ? "move" : "drag") \(Int(point.x)),\(Int(point.y))")
         let now = ProcessInfo.processInfo.systemUptime
-        if now - lastCursorReport >= 1.0 / 30, bounds.width > 0, bounds.height > 0 {
+        lastMove = (now, point)
+        if reporter == nil, now - lastCursorReport >= 1.0 / 30, bounds.width > 0, bounds.height > 0 {
             lastCursorReport = now
             let x = ((point.x - bounds.minX) / bounds.width * 1000).rounded() / 1000
             let y = ((point.y - bounds.minY) / bounds.height * 1000).rounded() / 1000
-            onCursor?(x, y)
+            onCursor?(x, y, lastNumber)
         }
     }
 

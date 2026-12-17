@@ -56,7 +56,14 @@ Your iPhone now connects to the Mac whenever you open the app and the Mac is rea
     - The tiles at the top change the Mac's volume and brightness and control music. The menu stays open so you can tap them again. Brightness works on the Mac's own display and Apple displays.
     - **Copy from Mac** brings what's selected on the Mac to your phone, and **Paste to Mac** sends your phone's clipboard to the Mac.
     - **Screen & Picture** shows a single window or another display, and sets the picture to Sharp or Fast.
-    - **Files** opens folders you've shared.
+    - **Phone View** shows the buttons, lists and fields of the window in front at phone size.
+    - **Files** opens folders you've shared. If the connection drops during a transfer, it continues when the phone is back, for up to 10 minutes.
+    - **Tell Me When** watches part of the screen. Drag over it, choose **It changes** or **It stops changing**, and tap **Start Watching**. Allow notifications when asked, and you can close the app. On an iPhone, notifications need the Home Screen app. The Mac's menu bar shows that it's watching, with a way to stop.
+    - **Open & Run** opens an app or runs a Shortcut.
+    - **Mac Sound** plays the Mac's sound on the phone. It uses up to about 700 MB an hour, or half that with the Fast picture.
+    - **Privacy Curtain** covers the Mac's displays. When you disconnect, the Mac locks first, so you may need to be there to unlock it.
+    - **Switch Mac** lists the Macs this phone is paired with, and pairs another. All of them need the same relay address.
+    - **Lock Mac** locks the Mac at once.
     - **Hide Key Bar** gives the picture the whole screen.
     - **Require Face ID** asks for Face ID before the phone connects, and again after 5 minutes away.
     - **Disconnect** ends the session.
@@ -66,7 +73,7 @@ Your iPhone now connects to the Mac whenever you open the app and the Mac is rea
 ## Keep in mind
 
 - **The Mac must be awake.** MacRemote stops it from sleeping on its own while remote access is on. Closing a MacBook's lid still puts it to sleep unless it's connected to power and a display.
-- **Privacy.** Only phones you pair and approve can connect, and you can remove a phone at any time. The picture, typing and files travel directly between your iPhone and your Mac, encrypted. The relay only passes along the signed messages that start each connection, so whoever runs the relay can't see your screen or files. The activity log (in Settings and the menu bar) records connections and file transfers, never what's on screen.
+- **Privacy.** Only phones you pair and approve can connect, and you can remove a phone at any time. The picture, typing and files travel directly between your iPhone and your Mac, encrypted. Tell Me When notifications travel through your phone's push service, also encrypted, and never say what was on the screen. The relay only passes along the signed messages that start each connection, so whoever runs the relay can't see your screen or files. The activity log (in Settings and the menu bar) records connections and file transfers, never what's on screen.
 - **Some networks block direct connections,** for example some office or hotel Wi-Fi. If the phone can't connect there, try mobile data.
 
 ## Your own relay
@@ -75,7 +82,8 @@ If nobody gave you a relay address, you can run your own on Cloudflare's free pl
 
 ## Updating and removing
 
-- **Update:** quit MacRemote from its menu bar icon. Open the new `.dmg`, drag MacRemote onto Applications, and choose **Replace**. Your pairing, settings and permissions stay. (One exception: the first version that keeps the Mac's key in its Secure Enclave gives the Mac a new identity, so pair your phone once more after that update.)
+- **Update from the app (0.9 and later):** open **Settings**, click **Check for Updates**, then **Update**, then **Reopen MacRemote**. The app checks that the download comes from the same maker before it replaces anything.
+- **Update by hand:** quit MacRemote from its menu bar icon. Open the new `.dmg`, drag MacRemote onto Applications, and choose **Replace**. Your pairing, settings and permissions stay. (One exception: the first version that keeps the Mac's key in its Secure Enclave gives the Mac a new identity, so pair your phone once more after that update.)
 - **Remove:**
   1. Quit MacRemote and drag it from Applications to the Bin.
   2. Optionally, delete `~/Library/Application Support/MacRemote`, and the `com.yugkhandelwal.MacRemote` item in Keychain Access.

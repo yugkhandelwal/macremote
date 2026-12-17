@@ -188,15 +188,26 @@ extension Page where Actions == EmptyView {
 struct SettingsGroup<Content: View>: View {
     let title: String
     var footer: String?
+    /// A quiet button at the end of the title line.
+    var action: (title: String, run: () -> Void)?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .padding(.leading, 4)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                if let action {
+                    Button(action.title, action: action.run)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.action)
+                }
+            }
+            .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 SwiftUI.Group(subviews: content()) { rows in
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -205,6 +216,7 @@ struct SettingsGroup<Content: View>: View {
                     }
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
             .card(padding: 0)
             if let footer {
                 Text(footer)
@@ -215,6 +227,63 @@ struct SettingsGroup<Content: View>: View {
             }
         }
     }
+}
+
+/// A small round ••• button that opens a menu, the same everywhere a thing has more than one action.
+struct MoreMenu<Content: View>: View {
+    let label: String
+    @ViewBuilder var content: () -> Content
+    @State private var hovering = false
+
+    var body: some View {
+        Menu(content: content) {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(hovering ? Palette.ink : Palette.inkSecondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .background(hovering ? Palette.divider : Palette.surface.opacity(0.8), in: Circle())
+        .animation(Motion.quick, value: hovering)
+        .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Lifts a card by a point under the pointer. Layout never moves, and Reduce Motion keeps only the shadow.
+private struct HoverLift: ViewModifier {
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: .black.opacity(hovering ? 0.12 : 0), radius: 12, y: 5)
+            .offset(y: hovering && !reduceMotion ? -1 : 0)
+            .animation(Motion.quick, value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
+/// Tints a list row under the pointer.
+private struct RowHover: ViewModifier {
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(Palette.inset.opacity(hovering ? 0.6 : 0))
+            .animation(Motion.quick, value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
+extension View {
+    func hoverLift() -> some View { modifier(HoverLift()) }
+    func rowHover() -> some View { modifier(RowHover()) }
 }
 
 /// A leading icon tile: the symbol in its tint on a faint tint of the same color.
@@ -284,7 +353,7 @@ struct SwitchRow: View {
 
 /// The words and symbols for this Mac's reachability, shared by the sidebar, Overview and menu bar.
 enum Reachability: Equatable {
-    case cantStart, needsSetup, off, connecting, ready, connected
+    case cantStart, needsSetup, off, connecting, unreachable, ready, connected
 
     @MainActor init(_ model: AppModel) {
         if model.startupError != nil { self = .cantStart }
@@ -293,7 +362,7 @@ enum Reachability: Equatable {
         else {
             switch model.state {
             case .off: self = .off
-            case .connecting: self = .connecting
+            case .connecting: self = model.relayProblem == nil ? .connecting : .unreachable
             case .ready, .inSession: self = .ready
             }
         }
@@ -305,6 +374,7 @@ enum Reachability: Equatable {
         case .needsSetup: "Needs setup"
         case .off: "Off"
         case .connecting: "Connecting…"
+        case .unreachable: "Not reachable"
         case .ready: "Ready"
         case .connected: "Connected"
         }
@@ -316,6 +386,7 @@ enum Reachability: Equatable {
         case .needsSetup: "exclamationmark.triangle.fill"
         case .off: "power"
         case .connecting: nil
+        case .unreachable: "wifi.exclamationmark"
         case .ready: "checkmark.circle.fill"
         case .connected: "iphone.radiowaves.left.and.right"
         }
@@ -324,7 +395,7 @@ enum Reachability: Equatable {
     var tint: Color {
         switch self {
         case .cantStart: Palette.danger
-        case .needsSetup: Palette.warning
+        case .needsSetup, .unreachable: Palette.warning
         case .off, .connecting: Palette.inkSecondary
         case .ready: Palette.ready
         case .connected: Palette.action
@@ -396,10 +467,10 @@ struct HUDMessage: Equatable, Identifiable {
 
     var symbol: String {
         let lower = text.lowercased()
-        if ["can't", "couldn't", "failed", "refused", "expired", "cancelled", "not "].contains(where: lower.contains) {
+        if ["can't", "couldn't", "failed", "refused", "expired", "cancelled", "not ", "isn't", "lost", "no display"].contains(where: lower.contains) {
             return "exclamationmark.circle.fill"
         }
-        if lower.contains("removed") || lower.contains("stopped") || lower.contains("off") { return "minus.circle.fill" }
+        if lower.contains("removed") || lower.contains("stopped") || lower.contains("off") || lower.contains("disconnected") || lower.contains("ended") { return "minus.circle.fill" }
         return "checkmark.circle.fill"
     }
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // Checks that a phone can't reach anything outside a shared folder.
@@ -56,6 +57,14 @@ denied("refuses uploading a hidden file") { try folders.resolve(folder: folder.i
 let names = (try? folders.list(folder: folder.id, names: []))?.map(\.name) ?? []
 check(names == ["inside", "Sub"], "lists only visible items inside (got \(names))")
 
+// Long folders
+let many = shared.appending(path: "Many")
+try! FileManager.default.createDirectory(at: many, withIntermediateDirectories: true)
+for index in 0..<3000 { FileManager.default.createFile(atPath: many.appending(path: "file \(index).txt").path, contents: nil) }
+let long = try! folders.listing(folder: folder.id, names: ["Many"])
+check(long.entries.count == 3000 && long.total == 3000, "lists a long folder completely (got \(long.entries.count))")
+try! FileManager.default.removeItem(at: many)
+
 // Sharing
 denied("refuses sharing the whole disk") { try folders.add(URL(fileURLWithPath: "/")) }
 denied("refuses sharing a folder twice") { try folders.add(shared) }
@@ -71,6 +80,71 @@ denied("whole Mac still refuses ..") { try folders.resolve(folder: whole.id, nam
 denied("refuses sharing the whole Mac twice") { try folders.addWholeMac() }
 try! folders.remove(id: whole.id)
 check(!folders.sharesWholeMac, "stops sharing the whole Mac")
+
+// Phone View
+func lines(_ window: PretendNode) -> [String] {
+    PhoneView.items(in: window).map { "\($0.kind.rawValue) \($0.name)\($0.value.isEmpty ? "" : "=\($0.value)")\($0.on == true ? " on" : "")\($0.enabled ? "" : " off")" }
+}
+let finder = PretendNode.window()
+check(lines(finder) == [
+    "section Toolbar", "button Back", "button Forward off", "menu Group", "field Search",
+    "section Sidebar", "row AirDrop", "row Projects on", "row Downloads",
+    "section Files", "row Launch plan.txt · Today at 09:12 · 4 KB", "row Budget.numbers · Yesterday · 212 KB", "row Photos · 12 December · Folder",
+    "text 3 items, 182 GB available", "toggle Show hidden files"
+], "a Finder-like window becomes controls in reading order")
+_ = PhoneView.items(in: finder).first { $0.name == "Group" }?.node?.press()
+check(lines(finder) == ["section Menu", "button Name", "button Kind", "button Date Modified"], "an open menu comes alone")
+check(lines(PretendNode("AXWindow", "Page", [PretendNode("AXWebArea", "Example", [
+    PretendNode("AXHeading", [PretendNode("AXStaticText", value: "Welcome")]),
+    PretendNode("AXStaticText", value: "Read the"), PretendNode("AXLink", [PretendNode("AXStaticText", value: "full story")]),
+    PretendNode("AXTextField", "Password", value: "hunter2", subrole: "AXSecureTextField", edit: true),
+    PretendNode("AXButton"), PretendNode("AXButton", [PretendNode("AXStaticText", value: "Sign in")])
+])])) == ["section Example", "heading Welcome", "text Read the", "link full story", "secret Password", "button Sign in"],
+      "a web page keeps its links, and never sends what's in a password field")
+let wordy = String(repeating: "a", count: PhoneView.maxText + 1)
+check(PhoneView.items(in: PretendNode("AXWindow", "", [PretendNode("AXTextArea", "Body", value: wordy, edit: true)])).map(\.kind) == [.text],
+      "text too long to send whole can't be edited")
+check(PhoneView.items(in: PretendNode("AXWindow", "", (0..<900).map { PretendNode.row("Row \($0)") })).count == PhoneView.maxItems, "long lists are cut off")
+
+// Notifications: the example in RFC 8291, appendix A.
+let sealed = try! PushTarget.encrypt(
+    Data("When I grow up, I want to be a watermelon".utf8),
+    phoneKey: Data(base64url: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4")!,
+    secret: Data(base64url: "BTBZMqHH6r4Tts7J_aSIgg")!,
+    sender: P256.KeyAgreement.PrivateKey(rawRepresentation: Data(base64url: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")!),
+    salt: Data(base64url: "DGv6ra1nlYgDCS1FRnbzlw")!)
+check(sealed.base64url == "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
+      "encrypts notifications as the standard's example does")
+func push(_ endpoint: String) -> PushTarget? {
+    PushTarget(["endpoint": endpoint, "p256dh": P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64url, "auth": Data.random(16).base64url,
+                "key": P256.Signing.PrivateKey().rawRepresentation.base64url])
+}
+check(push("https://web.push.apple.com/abc") != nil, "accepts Apple's push service")
+check(["http://web.push.apple.com/a", "https://web.push.apple.com.example.com/a", "https://localhost/a", "https://web.push.apple.com:8443/a", "https://me@web.push.apple.com/a"]
+    .allSatisfy { push($0) == nil }, "refuses to send notifications anywhere else")
+let request = try! push("https://web.push.apple.com/abc")!.request(title: "Done", body: "It finished", contact: "https://relay.example")
+check(request.value(forHTTPHeaderField: "Authorization")!.hasPrefix("vapid t=") && request.httpBody!.count > 86, "signs notification requests")
+
+// Tell Me When
+func steps(_ goal: WatchJudge.Goal, _ pictures: [UInt8]) -> Int? {
+    var judge = WatchJudge(goal: goal)
+    return pictures.firstIndex { judge.add([UInt8](repeating: $0, count: 1000)) }
+}
+check(steps(.change, [10, 10, 12, 200, 10, 10]) == nil, "a passing flicker isn't a change")
+check(steps(.change, [10, 10, 200, 200, 200]) == 3, "a change that stays counts once")
+check(steps(.still, [UInt8](repeating: 9, count: 60)) == nil, "something that never moved can't finish")
+check(steps(.still, [0, 60, 120, 180, 180, 180, 180, 180, 180]) == 8, "something moving has finished after ten still seconds")
+var dot = [UInt8](repeating: 0, count: 1000); dot[0] = 255; dot[1] = 255
+check(!WatchJudge.differ([UInt8](repeating: 0, count: 1000), dot), "a blinking cursor is too small to count")
+
+// Updates
+check(Updater.isNewer("0.10.0", than: "0.9.5") && !Updater.isNewer("0.9", than: "0.9.0") && !Updater.isNewer("0.8.9", than: "0.9.0"), "compares versions number by number")
+func release(_ tag: String) -> Data {
+    try! JSONSerialization.data(withJSONObject: ["tag_name": tag, "assets": [["name": "MacRemote.dmg", "size": 10, "browser_download_url": "https://github.com/a.dmg"]]])
+}
+check((try? Updater.parse(release("v0.9.1")))?.version == "0.9.1", "reads a release")
+check((try? Updater.parse(release("v0.9.1/../x"))) == nil && (try? Updater.parse(Data("{}".utf8))) == nil, "refuses an odd release")
+check(Updater().trusts(URL(string: "https://github.com/a")!) && !Updater().trusts(URL(string: "https://github.com.example.com/a")!), "downloads only from GitHub")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

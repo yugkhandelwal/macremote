@@ -59,12 +59,13 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
         if model.hasRelay, model.settings.startRemoteAccessAtLaunch || AppSettings.testMode { model.setRemoteAccess(true) }
         watchModel()
+        if !AppSettings.testMode { Task { await model.watchForUpdates() } }
         if AppSettings.testMode, let folder = ProcessInfo.processInfo.environment["MACREMOTE_SNAPSHOT"] { followTestCommands(in: folder) }
     }
 
     /// Test mode only: follows commands written to `<folder>/cmd`, one per line, so screenshots for the docs
     /// and layout checks can be made without clicking. Commands: `activate`, `open home|phones|files|settings|setup`, `step N`,
-    /// `pair`, `cancelpair`, `removeall`, `share PATH`, `shot NAME home|settings|setup`, `shotwin NAME WINDOW-ID`. Writes `<folder>/ack` after each batch.
+    /// `pair`, `cancelpair`, `access`, `rename NAME`, `disconnect`, `removeall`, `share PATH`, `shot NAME home|settings|setup`, `shotwin NAME WINDOW-ID`. Writes `<folder>/ack` after each batch.
     private func followTestCommands(in folder: String) {
         let commands = URL(fileURLWithPath: folder).appendingPathComponent("cmd")
         Task {
@@ -91,12 +92,15 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     case "relay": if words.count > 1 { model.settings.serverURL = words[1] }   // display only; not applied
                     case "pair": model.pairPhone()
                     case "cancelpair": model.cancelPairing()
+                    case "access": if let phone = model.phones.first(where: { $0.id == model.session?.phoneId }) ?? model.phones.first { model.setControl(phone, !phone.control) }
+                    case "rename": if let phone = model.phones.first(where: { $0.id == model.session?.phoneId }) ?? model.phones.first, words.count > 1 { model.renamePhone(phone, to: words.dropFirst().joined(separator: " ")) }
+                    case "disconnect": model.disconnect()
                     case "removeall": for phone in model.phones { model.removePhone(phone) }
                     case "share": if words.count > 1 { model.shareFolder(URL(fileURLWithPath: words.dropFirst().joined(separator: " "))) }
                     case "shotwin" where words.count == 3:
                         await capture(windowID: CGWindowID(words[2]) ?? 0, to: "\(folder)/\(words[1]).png")
                     case "shot" where words.count == 3:
-                        let window = words[2] == "setup" ? setupWindow : mainWindow
+                        let window = words[2] == "setup" ? setupWindow : words[2] == "banner" ? NSApp.windows.first { $0 is NSPanel && $0.isVisible } : mainWindow
                         window?.makeFirstResponder(nil)
                         try? await Task.sleep(for: .milliseconds(700))
                         await capture(window, to: "\(folder)/\(words[1]).png")
@@ -119,7 +123,11 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     private func capture(windowID: CGWindowID, to path: String) async {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let shared = content.windows.first(where: { $0.windowID == windowID }) else {
-            print("capture failed: \(path)")
+            // Without Screen Recording the app can still draw its own window, though without glass or shadows.
+            guard let view = NSApp.window(withWindowNumber: Int(windowID))?.contentView?.superview,
+                  let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return print("capture failed: \(path)") }
+            view.cacheDisplay(in: view.bounds, to: image)
+            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
             return
         }
         let filter = SCContentFilter(desktopIndependentWindow: shared)
@@ -195,6 +203,8 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         window?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
     }
+
+    func applicationWillTerminate(_ notification: Notification) { model.remote?.prepareToQuit() }
 
     func windowWillClose(_ notification: Notification) {
         // Closing setup before it's finished quits: there's nothing to run in the background yet.
@@ -322,6 +332,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     withObservationTracking {
                         _ = self?.model.state
                         _ = self?.model.session
+                        _ = self?.model.relayProblem
                     } onChange: { continuation.resume() }
                 }
                 self?.updateMenuBarIcon()
@@ -337,9 +348,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             banner.hide()
             return
         }
-        banner.show(text: "\(session.phoneName) is \(session.control ? "controlling" : "viewing") this Mac") { [weak self] in
-            self?.model.disconnect()
-        }
+        if banner.show(session, onDisconnect: { [weak self] in self?.model.disconnect() }) { model.remote?.refreshPicture() }
     }
 
     private func updateMenuBarIcon() {
@@ -349,7 +358,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         } else {
             switch model.state {
             case .off: ("laptopcomputer.slash", "Remote access is off")
-            case .connecting: ("laptopcomputer", "Connecting")
+            case .connecting: model.relayProblem == nil ? ("laptopcomputer", "Connecting") : ("laptopcomputer.trianglebadge.exclamationmark", "Can't reach your relay")
             case .ready, .inSession: ("laptopcomputer.and.iphone", "Ready for your iPhone")
             }
         }
@@ -366,7 +375,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         } else {
             switch model.state {
             case .off: "Remote access is off"
-            case .connecting: "Connecting to your relay…"
+            case .connecting: model.relayProblem == nil ? "Connecting to your relay…" : "Can't reach your relay"
             case .ready, .inSession: "Ready for your iPhone"
             }
         }
@@ -379,6 +388,12 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         menu.addItem(header)
         if let session = model.session {
             menu.addItem(item("Disconnect \(session.phoneName)", #selector(menuDisconnect)))
+        }
+        if let watch = model.watch {
+            let watching = menu.addItem(withTitle: "Watching the screen for \(watch.phoneName)", action: nil, keyEquivalent: "")
+            watching.image = NSImage(systemSymbolName: "eye", accessibilityDescription: nil)
+            watching.isEnabled = false
+            menu.addItem(item("Stop Watching", #selector(menuStopWatching)))
         }
         if model.sharesWholeMac {
             let warning = menu.addItem(withTitle: "Whole Mac shared with phones", action: nil, keyEquivalent: "")
@@ -408,6 +423,7 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
 
     @objc private func menuDisconnect() { model.disconnect() }
+    @objc private func menuStopWatching() { model.remote?.stopWatching() }
     @objc private func menuToggle() { model.setRemoteAccess(!model.isOn) }
     @objc private func menuPair() {
         showMain()
@@ -419,32 +435,58 @@ final class MacRemoteApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     @objc private func menuQuit() { NSApplication.shared.terminate(nil) }
 }
 
+/// What the banner says, kept outside the view so an update doesn't restart its motion.
+@MainActor
+@Observable
+private final class BannerState {
+    var name = ""
+    var control = false
+    /// Set for each new session: the banner opens wide once, then shrinks.
+    var session: Date?
+}
+
 /// The banner shown at the top of the screen during a session, plus the ⌃⌥⌘D shortcut that ends it.
 @MainActor
 final class SessionBanner {
     private var panel: NSPanel?
+    private let state = BannerState()
     private var onDisconnect: () -> Void = {}
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private static weak var current: SessionBanner?
 
-    func show(text: String, onDisconnect: @escaping () -> Void) {
+    /// Returns true when the banner has just opened and must be taken out of the picture.
+    func show(_ session: RemoteController.SessionSummary, onDisconnect: @escaping () -> Void) -> Bool {
         self.onDisconnect = onDisconnect
-        let view = NSHostingView(rootView: SessionBannerView(text: text) { [weak self] in self?.onDisconnect() })
+        let isNew = panel?.isVisible != true || state.session != session.started
+        let resized = state.name != session.phoneName || state.control != session.control
+        state.name = session.phoneName
+        state.control = session.control
+        state.session = session.started
+        registerHotKey()
+        guard isNew || resized else { return false }
+        // The panel keeps the wide banner's size throughout; its empty parts are clear and let clicks through.
+        let size = NSHostingView(rootView: SessionBannerView(state: state, startsOpen: true) {}).fittingSize
         let panel = panel ?? makePanel()
-        panel.contentView = view
-        let size = view.fittingSize
-        if let screen = NSScreen.main {
+        if isNew {
+            panel.contentView = NSHostingView(rootView: SessionBannerView(state: state, startsOpen: true) { [weak self] in self?.onDisconnect() }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
+        }
+        if let screen = NSScreen.main, isNew || panel.frame.width < size.width {
             let frame = screen.visibleFrame
-            panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 10, width: size.width, height: size.height),
+            panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 4, width: size.width, height: size.height),
                            display: true)
         }
-        panel.orderFrontRegardless()
+        if isNew {
+            panel.orderFrontRegardless()
+            PrivateWindows.add(panel)
+        }
         self.panel = panel
-        registerHotKey()
+        return isNew
     }
 
     func hide() {
+        if let panel { PrivateWindows.remove(panel) }
         panel?.orderOut(nil)
         unregisterHotKey()
     }
@@ -454,7 +496,7 @@ final class SessionBanner {
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -483,15 +525,26 @@ final class SessionBanner {
     }
 }
 
-/// The floating banner during a session: Liquid Glass, a pulsing live dot, who's connected, and the way out.
+/// The floating banner during a session, on Liquid Glass. It opens wide so it's noticed, then shrinks to a live dot
+/// and the phone's name; pointing at it brings back Disconnect.
 private struct SessionBannerView: View {
-    let text: String
+    let state: BannerState
     let disconnect: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var open: Bool
+    @State private var hovering = false
     @State private var pulse = false
+    /// The first wide showing is over.
+    @State private var greeted = false
+
+    init(state: BannerState, startsOpen: Bool, disconnect: @escaping () -> Void) {
+        self.state = state
+        self.disconnect = disconnect
+        _open = State(initialValue: startsOpen)
+    }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: open ? 10 : 7) {
             ZStack {
                 Circle().fill(Palette.danger.opacity(0.35)).frame(width: 16, height: 16)
                     .scaleEffect(pulse ? 1.2 : 0.6).opacity(pulse ? 0 : 1)
@@ -499,28 +552,57 @@ private struct SessionBannerView: View {
             }
             .frame(width: 16, height: 16)
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(text).font(.system(size: 13, weight: .semibold))
-                Text("⌃⌥⌘D ends it from anywhere").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            if open {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(sentence).font(.system(size: 13, weight: .semibold))
+                    Text("⌃⌥⌘D ends it from anywhere").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                }
+                .transition(.opacity)
+                Button("Disconnect", action: disconnect)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Palette.dangerFill)
+                    .controlSize(.small)
+                    .help("Disconnect the phone (⌃⌥⌘D)")
+                    .transition(.opacity)
+            } else {
+                Text(state.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).frame(maxWidth: 160).fixedSize()
+                    .transition(.opacity)
             }
-            Button("Disconnect", action: disconnect)
-                .buttonStyle(.borderedProminent)
-                .tint(Palette.dangerFill)
-                .controlSize(.small)
-                .help("Disconnect the phone (⌃⌥⌘D)")
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .padding(.vertical, 7)
+        .padding(.leading, open ? 12 : 8)
+        .padding(.trailing, open ? 8 : 12)
+        .padding(.vertical, open ? 7 : 4)
         .floatingGlass(in: Capsule())
         .glassGroup()
+        .contentShape(Capsule())
+        .onHover { hovering = $0 }
         .padding(10)
         .fixedSize()
+        .accessibilityElement(children: open ? .contain : .ignore)
+        .accessibilityLabel(sentence)
+        .accessibilityAction(named: "Disconnect", disconnect)
+        // Pointing at it opens it at once. It shrinks 5 seconds after a session starts, or a moment after the pointer leaves.
+        .task(id: hovering) {
+            if hovering {
+                greeted = true
+                return setOpen(true)
+            }
+            try? await Task.sleep(for: .seconds(greeted ? 1 : 5))
+            guard !Task.isCancelled else { return }
+            greeted = true
+            setOpen(false)
+        }
         .onAppear {
             guard !reduceMotion else { return }
             // Three pulses to draw the eye when the banner appears, then a steady dot.
             withAnimation(.easeOut(duration: 1.4).repeatCount(3, autoreverses: false)) { pulse = true }
         }
+    }
+
+    private var sentence: String { "\(state.name) is \(state.control ? "controlling" : "viewing") this Mac" }
+
+    private func setOpen(_ value: Bool) {
+        withAnimation(Motion.pick(Motion.standard, reduce: reduceMotion)) { open = value }
     }
 }
 

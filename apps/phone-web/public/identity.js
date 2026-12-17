@@ -105,6 +105,38 @@ export async function phoneKey() {
   };
 }
 
+/** The key that lets a Mac notify this phone. One for the phone, since a browser ties its notifications to one key. */
+export async function pushKey() {
+  let key = await read('push-key');
+  if (!key) {
+    const pair = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
+    const { d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    key = { publicKey: new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), privateKey: d };
+    await write('push-key', key);
+  }
+  return key;
+}
+
+// `pairing` is the Mac in use and `macs` is every paired one. Older versions of this page know only the first.
+
 export const loadPairing = () => read('pairing');
-export const savePairing = pairing => write('pairing', pairing);
-export const forgetPairing = () => remove('pairing');
+
+export async function loadMacs() {
+  const [macs, current] = [await read('macs') ?? [], await loadPairing()];
+  return current && !macs.some(mac => mac.macId === current.macId) ? [...macs, current] : macs;
+}
+
+/** Adds this Mac, or updates it, and makes it the one in use. */
+export async function savePairing(pairing) {
+  const macs = await loadMacs();
+  const at = macs.findIndex(mac => mac.macId === pairing.macId);
+  if (at < 0) macs.push(pairing);
+  else macs[at] = { ...macs[at], ...pairing };
+  await write('macs', macs);
+  await write('pairing', pairing);
+}
+
+export async function forgetPairing(macId) {
+  await write('macs', (await loadMacs()).filter(mac => mac.macId !== macId));
+  if ((await loadPairing())?.macId === macId) await remove('pairing');
+}

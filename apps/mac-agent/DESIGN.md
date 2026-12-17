@@ -110,7 +110,7 @@ An adaptive grid of cards (240–300 pt): portrait in an inset well, name, **Con
 
 **Shared Files**
 
-A whole-Mac warning banner when that's on. One card listing folders (icon, name, abbreviated path, **Stop Sharing**). Header button **Share…** menu: **Share a Folder…**, **Share Whole Mac…** (critical confirmation). Footer: only phones allowed to control can use files.
+A whole-Mac warning banner when that's on. One card listing folders (icon, name, abbreviated path, ••• with **Show in Finder** and **Stop Sharing**). Header button **Share…** menu: **Share a Folder…**, **Share Whole Mac…** (critical confirmation). Footer: only phones allowed to control can use files.
 
 ## 6. Settings (in the main window)
 
@@ -122,7 +122,7 @@ One scrolling page of labeled groups. Each row: label, optional one-line explana
 | Connection | Relay address (monospaced field), **Check and Use** with inline result; footer explains changing it reconnects |
 | Permissions | Screen Recording and Accessibility rows with status and fix or **Test** |
 | Privacy | End a session after (picker), Activity log **Open**; footer says what the log never records |
-| About | Setup assistant **Open…**, Version |
+| About | Setup assistant **Open…**, Version with **Check for Updates** (then **Update**, then **Reopen MacRemote**), Check for updates every day |
 
 ### Toggle inventory
 
@@ -132,11 +132,12 @@ One scrolling page of labeled groups. Each row: label, optional one-line explana
 | Turn on remote access when MacRemote opens | On | Connects to the relay at launch | Stays off until turned on |
 | Keep running in the menu bar | On | Closing the window leaves the status item | Closing the window quits |
 | Keep this Mac awake | On | Holds a sleep assertion while remote access is on | The Mac sleeps on its usual schedule |
+| Check for updates every day | Off | Asks GitHub for the latest version number once a day | Checks only when clicked |
 | Remote access (sidebar, menu bar) | On after setup | The Mac is reachable by paired phones | Not reachable; paired phones stay paired |
 
 ## 7. Menu bar and session banner
 
-Menu: status line, session line and **Disconnect [phone]** when connected, whole-Mac warning when shared, **Remote Access** (checkmark), **Pair a Phone…**, **Open MacRemote**, **Settings…** (opens Settings in the main window), **Activity Log**, **Quit MacRemote**.
+Menu: status line, session line and **Disconnect [phone]** when connected, **Watching the screen for [phone]** and **Stop Watching** while a phone waits for a change, whole-Mac warning when shared, **Remote Access** (checkmark), **Pair a Phone…**, **Open MacRemote**, **Settings…** (opens Settings in the main window), **Activity Log**, **Quit MacRemote**.
 
 Session banner: a floating capsule at the top of the screen, excluded from the picture sent to the phone: red dot, **[Phone] is controlling this Mac**, **Disconnect** (⌃⌥⌘D). On macOS 26 it uses regular Liquid Glass; earlier systems use `.regularMaterial`.
 
@@ -155,7 +156,7 @@ Session banner: a floating capsule at the top of the screen, excluded from the p
 | --- | --- | --- | --- |
 | No relay | Overview status | **Finish setting up** | **Set Up MacRemote…** |
 | Identity can't load | Overview status | **MacRemote can't start** + reason | none in-app; see troubleshooting |
-| Relay unreachable | Overview status | **Connecting to your relay…** keeps trying | Settings › Connection |
+| Relay unreachable | Overview status | **Can't reach your relay** + reason; keeps trying | **Try Now** / **Connection Settings…** |
 | Bad relay address | Inline in Connection | **Couldn't reach it: …** / **isn't a MacRemote relay** | Fix and **Check and Use** |
 | Permission missing | Overview attention card, Settings | **Lets your phone see this Mac's screen** | **Allow…** / **Open Settings…** / **Test** |
 | Accessibility ignored | Same | stale-entry explanation | remove and re-add, **Test Again** |
@@ -182,6 +183,19 @@ Motion tokens live in `Theme.swift`: **quick** (snappy, 0.18 s) for hover and pr
 - Every action has a label; icon-only buttons have tooltips. Status is announced as text, never color alone.
 - At least 4.5:1 for text on app surfaces in both appearances.
 - Art is hidden from VoiceOver; status cards combine into one readable element.
+
+### Additions in 0.9
+
+- **Recent activity** sits under the Overview's status card: up to six plain sentences from the activity log, newest first, with **Open Log**. Key fragments and fault-finding lines never show here.
+- **Not reachable** is a status of its own (amber `wifi.exclamationmark`), used once the relay has failed to answer. The card names the reason and offers **Try Now** and **Connection Settings…**.
+- **••• buttons** are 28 pt circles that tint on hover, the same on phone cards and folder rows, and the same actions are on right-click. Destructive actions come last, after a divider.
+- **Hover:** cards lift 1 pt, rows tint. Reduce Motion keeps the tint and shadow only.
+- **Session banner** arrives wide, shrinks after 5 seconds to a live dot and the phone's name, and opens again under the pointer.
+- **Phone app:** every layer over the picture is a sheet from `sheet.js`: it rises from the bottom, follows a finger dragged down, and closes with Esc. Icons come from one 24-unit, 1.8-stroke set in `index.html`. During a short drop the last picture stays, dimmed, under "Reconnecting…"; the connect screen returns after 12 seconds.
+- **Phone menu:** pages come first, then switches, then Switch Mac, Lock Mac and Disconnect. Anything the connected Mac can't do is left out, not greyed out.
+- **Phone View** uses the same lists and cards as the rest of the phone app. It never imitates the look of Mac controls.
+- **Privacy Curtain** is black, with one symbol, who is using the Mac and how to end it. It appears only once it's known to be out of the phone's picture.
+- **Tell Me When** dims everything outside the chosen part of the picture; its panel takes the bottom in portrait and the corner in landscape.
 
 ## 12. Acceptance
 

@@ -1,16 +1,18 @@
 // Screen picker: choose which display, or which single app window, the Mac shows on this phone.
 // Uses the input channel: `sources` lists what can be shown, `source {id}` switches to it.
 
+import { createSheet, icon } from './sheet.js';
+
 export function createScreens({ toast }) {
   const button = document.querySelector('#screens');
-  const sheet = document.querySelector('#screens-sheet');
   const list = document.querySelector('#screens-list');
   const note = document.querySelector('#screens-note');
   const done = document.querySelector('#screens-close');
+  const sheet = createSheet(document.querySelector('#screens-sheet'));
   let channel = null;
 
   function send(message) {
-    if (channel?.readyState !== 'open') return toast('Not connected');
+    if (channel?.readyState !== 'open') return toast('Not connected', 'error');
     channel.send(JSON.stringify(message));
   }
 
@@ -31,8 +33,13 @@ export function createScreens({ toast }) {
       const detail = document.createElement('span');
       detail.className = 'detail';
       detail.textContent = item.id === current ? `${item.detail} · showing now` : item.detail;
-      choice.append(name, detail);
+      choice.append(icon(item.kind === 'display' ? 'display' : 'window'), name, detail);
       choice.addEventListener('click', () => {
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner';
+        for (const other of list.querySelectorAll('[aria-busy]')) settle(other);
+        choice.setAttribute('aria-busy', 'true');
+        choice.append(spinner);
         note.textContent = `Switching to ${item.name}…`;
         note.hidden = false;
         send({ t: 'source', id: item.id });
@@ -43,8 +50,14 @@ export function createScreens({ toast }) {
     list.append(heading, box);
   }
 
+  /** Takes the spinner off a row. */
+  function settle(choice) {
+    choice.removeAttribute('aria-busy');
+    choice.querySelector('.spinner')?.remove();
+  }
+
   function open() {
-    sheet.hidden = false;
+    sheet.open();
     list.replaceChildren();
     note.textContent = 'Asking your Mac…';
     note.hidden = false;
@@ -52,7 +65,7 @@ export function createScreens({ toast }) {
   }
 
   button.addEventListener('click', open);
-  done.addEventListener('click', () => { sheet.hidden = true; });
+  done.addEventListener('click', sheet.close);
 
   return {
     attach(next) {
@@ -62,7 +75,7 @@ export function createScreens({ toast }) {
     detach() {
       channel = null;
       button.hidden = true;
-      sheet.hidden = true;
+      sheet.close();
     },
     /** Handles `sources` and `source` replies from the Mac. Returns true when the message was one of them. */
     handle(message) {
@@ -83,12 +96,14 @@ export function createScreens({ toast }) {
       }
       if (message.t === 'source') {
         if (message.error) {
+          for (const choice of list.querySelectorAll('[aria-busy]')) settle(choice);
           note.textContent = message.error;
           note.hidden = false;
           return true;
         }
-        sheet.hidden = true;
-        toast(message.reason === 'closed' ? `That window closed. Showing ${message.name}` : `Showing ${message.name}`);
+        sheet.close();
+        if (message.reason === 'closed') toast(`That window closed. Showing ${message.name}`, 'info');
+        else toast(`Showing ${message.name}`);
         return true;
       }
       return false;

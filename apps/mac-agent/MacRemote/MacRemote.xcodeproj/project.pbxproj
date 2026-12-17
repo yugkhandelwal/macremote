@@ -14,6 +14,14 @@
 		A00100000000000000000008 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000008 /* FrameSource.swift */; };
 		A00100000000000000000010 /* InputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000010 /* InputController.swift */; };
 		A00100000000000000000040 /* SharedFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000040 /* SharedFolders.swift */; };
+		A00100000000000000000107 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000107 /* Updater.swift */; };
+		A00100000000000000000106 /* SoundLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000106 /* SoundLink.swift */; };
+		A00100000000000000000105 /* WatchJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000105 /* WatchJudge.swift */; };
+		A00100000000000000000104 /* MacActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000104 /* MacActions.swift */; };
+		A00100000000000000000103 /* Curtain.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000103 /* Curtain.swift */; };
+		A00100000000000000000102 /* Watcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000102 /* Watcher.swift */; };
+		A00100000000000000000101 /* WebPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000101 /* WebPush.swift */; };
+		A00100000000000000000100 /* PhoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000100 /* PhoneView.swift */; };
 		A00100000000000000000041 /* FileLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000041 /* FileLink.swift */; };
 		A00100000000000000000042 /* ActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000042 /* ActivityLog.swift */; };
 		A00100000000000000000050 /* CaptureTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000050 /* CaptureTarget.swift */; };
@@ -38,6 +46,14 @@
 		A00200000000000000000008 /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
 		A00200000000000000000010 /* InputController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputController.swift; sourceTree = "<group>"; };
 		A00200000000000000000040 /* SharedFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolders.swift; sourceTree = "<group>"; };
+		A00200000000000000000107 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
+		A00200000000000000000106 /* SoundLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundLink.swift; sourceTree = "<group>"; };
+		A00200000000000000000105 /* WatchJudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchJudge.swift; sourceTree = "<group>"; };
+		A00200000000000000000104 /* MacActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacActions.swift; sourceTree = "<group>"; };
+		A00200000000000000000103 /* Curtain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Curtain.swift; sourceTree = "<group>"; };
+		A00200000000000000000102 /* Watcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Watcher.swift; sourceTree = "<group>"; };
+		A00200000000000000000101 /* WebPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPush.swift; sourceTree = "<group>"; };
+		A00200000000000000000100 /* PhoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneView.swift; sourceTree = "<group>"; };
 		A00200000000000000000041 /* FileLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLink.swift; sourceTree = "<group>"; };
 		A00200000000000000000042 /* ActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLog.swift; sourceTree = "<group>"; };
 		A00200000000000000000050 /* CaptureTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTarget.swift; sourceTree = "<group>"; };
@@ -84,6 +100,14 @@
 				A00200000000000000000013 /* RelayClient.swift */,
 				A00200000000000000000012 /* Identity.swift */,
 				A00200000000000000000040 /* SharedFolders.swift */,
+				A00200000000000000000107 /* Updater.swift */,
+				A00200000000000000000106 /* SoundLink.swift */,
+				A00200000000000000000105 /* WatchJudge.swift */,
+				A00200000000000000000104 /* MacActions.swift */,
+				A00200000000000000000103 /* Curtain.swift */,
+				A00200000000000000000102 /* Watcher.swift */,
+				A00200000000000000000101 /* WebPush.swift */,
+				A00200000000000000000100 /* PhoneView.swift */,
 				A00200000000000000000041 /* FileLink.swift */,
 				A00200000000000000000042 /* ActivityLog.swift */,
 				A00200000000000000000050 /* CaptureTarget.swift */,
@@ -190,6 +214,14 @@
 				A00100000000000000000013 /* RelayClient.swift in Sources */,
 				A00100000000000000000012 /* Identity.swift in Sources */,
 				A00100000000000000000040 /* SharedFolders.swift in Sources */,
+				A00100000000000000000107 /* Updater.swift in Sources */,
+				A00100000000000000000106 /* SoundLink.swift in Sources */,
+				A00100000000000000000105 /* WatchJudge.swift in Sources */,
+				A00100000000000000000104 /* MacActions.swift in Sources */,
+				A00100000000000000000103 /* Curtain.swift in Sources */,
+				A00100000000000000000102 /* Watcher.swift in Sources */,
+				A00100000000000000000101 /* WebPush.swift in Sources */,
+				A00100000000000000000100 /* PhoneView.swift in Sources */,
 				A00100000000000000000041 /* FileLink.swift in Sources */,
 				A00100000000000000000042 /* ActivityLog.swift in Sources */,
 				A00100000000000000000050 /* CaptureTarget.swift in Sources */,

@@ -80,7 +80,7 @@ struct HomeView: View {
         List(selection: $navigation.page) {
             Section("This Mac") {
                 Label("Overview", systemImage: "laptopcomputer.and.iphone")
-                    .badge(model.session != nil ? Text("Live").foregroundStyle(Palette.action).bold() : nil)
+                    .badge(model.session != nil ? Text("Live").bold() : nil)
                     .tag(MainPage.overview)
                 Label("Phones", systemImage: "iphone")
                     .badge(model.phones.count)
@@ -89,7 +89,7 @@ struct HomeView: View {
                     Text("Shared Files")
                 } icon: {
                     Image(systemName: model.sharesWholeMac ? "exclamationmark.triangle.fill" : "folder")
-                        .foregroundStyle(model.sharesWholeMac ? Palette.warning : Palette.action)
+                        .foregroundStyle(model.sharesWholeMac ? AnyShapeStyle(Palette.warning) : AnyShapeStyle(.tint))
                 }
                 .badge(model.folders.count)
                 .tag(MainPage.files)
@@ -99,7 +99,7 @@ struct HomeView: View {
                     Text("Settings")
                 } icon: {
                     Image(systemName: model.needsPermission ? "exclamationmark.circle.fill" : "gearshape")
-                        .foregroundStyle(model.needsPermission ? Palette.warning : Palette.action)
+                        .foregroundStyle(model.needsPermission ? AnyShapeStyle(Palette.warning) : AnyShapeStyle(.tint))
                 }
                 .tag(MainPage.settings)
             }
@@ -149,7 +149,7 @@ struct HomeView: View {
     @ViewBuilder private var detail: some View {
         switch navigation.page ?? .overview {
         case .overview:
-            OverviewPage(model: model, openSetup: openSetup)
+            OverviewPage(model: model, openSetup: openSetup, openSettings: { navigation.page = .settings })
         case .phones:
             PhonesPage(model: model)
         case .files:
@@ -169,6 +169,7 @@ extension AppModel {
 private struct OverviewPage: View {
     @Bindable var model: AppModel
     var openSetup: () -> Void
+    var openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The Mac's name. In test mode MACREMOTE_MAC_NAME replaces it, so screenshots don't carry a real name.
@@ -184,7 +185,7 @@ private struct OverviewPage: View {
                     PairingCard(link: link, expires: model.pairingExpires, cancel: model.cancelPairing)
                         .transition(.blurReplace)
                 } else {
-                    StatusCard(model: model, openSetup: openSetup)
+                    StatusCard(model: model, openSetup: openSetup, openSettings: openSettings)
                         .transition(.blurReplace)
                 }
             }
@@ -194,7 +195,61 @@ private struct OverviewPage: View {
                     PermissionRows(model: model)
                 }
             }
+            if !model.recent.isEmpty {
+                SettingsGroup(title: "Recent activity", action: ("Open Log", model.openLog)) {
+                    ForEach(model.recent) { event in
+                        ActivityRow(event: event)
+                            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(Motion.pick(Motion.standard, reduce: reduceMotion), value: model.recent)
+            }
         }
+    }
+}
+
+/// One line of the activity log, with a symbol for its kind and how long ago it was.
+private struct ActivityRow: View {
+    let event: ActivityLog.Event
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            IconTile(symbol: kind.symbol, tint: kind.tint, size: 28)
+            Text(event.text)
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+                .help(event.text)
+            Spacer(minLength: 12)
+            TimelineView(.everyMinute) { context in
+                Text(when(from: context.date))
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(Palette.inkSecondary)
+            }
+            .fixedSize()
+            .help(event.date.formatted(date: .complete, time: .standard))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func when(from now: Date) -> String {
+        now.timeIntervalSince(event.date) < 60 ? "Just now" : event.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+    }
+
+    private var kind: (symbol: String, tint: Color) {
+        let text = event.raw.lowercased()
+        if text.hasPrefix("refused") || text.hasPrefix("ignored") || text.contains("failed") || text.contains("couldn't") || text.contains("unavailable") {
+            return ("exclamationmark.circle.fill", Palette.warning)
+        }
+        if text.hasPrefix("session started") { return ("iphone.radiowaves.left.and.right", Palette.action) }
+        if text.hasPrefix("session ended") { return ("iphone.slash", Palette.inkSecondary) }
+        if text.hasPrefix("sent ") { return ("arrow.up.doc", Palette.action) }
+        if text.hasPrefix("received") || text.hasPrefix("saved") { return ("arrow.down.doc", Palette.action) }
+        if text.contains("sharing") || text.hasPrefix("shared") { return ("folder", Palette.action) }
+        if text.hasPrefix("paired") { return ("checkmark.circle.fill", Palette.ready) }
+        return ("iphone", Palette.inkSecondary)
     }
 }
 
@@ -203,6 +258,7 @@ private struct OverviewPage: View {
 private struct StatusCard: View {
     @Bindable var model: AppModel
     var openSetup: () -> Void
+    var openSettings: () -> Void
 
     var body: some View {
         let reach = Reachability(model)
@@ -260,6 +316,7 @@ private struct StatusCard: View {
         case .needsSetup: "Finish setting up"
         case .off: "Remote access is off"
         case .connecting: "Connecting to your relay…"
+        case .unreachable: "Can't reach your relay"
         case .ready: "Ready for your iPhone"
         case .connected: "Connected"
         }
@@ -270,7 +327,8 @@ private struct StatusCard: View {
         case .cantStart: model.startupError
         case .needsSetup: "Add your relay address so your iPhone can reach this Mac from anywhere."
         case .off: "Turn it on so your paired iPhone can connect."
-        case .connecting: "MacRemote keeps trying until your relay answers."
+        case .connecting: "This usually takes a second or two."
+        case .unreachable: "Your iPhone can't connect until the relay answers. MacRemote keeps trying.\(model.relayProblem.map { "\n\($0)" } ?? "")"
         case .ready: model.phones.isEmpty ? "Pair your iPhone to connect from anywhere." : "Open MacRemote on your iPhone to connect."
         case .connected: nil
         }
@@ -279,6 +337,12 @@ private struct StatusCard: View {
     @ViewBuilder private func actions(_ reach: Reachability) -> some View {
         switch reach {
         case .cantStart, .connecting, .connected: EmptyView()
+        case .unreachable:
+            HStack(spacing: 10) {
+                Button("Try Now", action: model.retryRelay).buttonStyle(.borderedProminent)
+                Button("Connection Settings…", action: openSettings).buttonStyle(.bordered)
+            }
+            .controlSize(.large)
         case .needsSetup:
             Button("Set Up MacRemote…", action: openSetup).buttonStyle(.borderedProminent).controlSize(.large)
         case .off:
@@ -336,9 +400,13 @@ private struct LiveSession: View {
     }
 
     private var chips: [(String, String)] {
-        var items = [(session.control ? "cursorarrow.motionlines" : "eye", session.control ? "Controlling" : "Viewing"),
-                     ("rectangle.on.rectangle", session.showing)]
-        if let route = session.route { items.append(("point.3.connected.trianglepath.dotted", route)) }
+        var items = [("rectangle.on.rectangle", session.showing)]
+        switch session.route {
+        case "directly on the local network": items.append(("wifi", "Local network"))
+        case "directly over the internet": items.append(("globe", "Direct over the internet"))
+        case "through a relay": items.append(("point.3.connected.trianglepath.dotted", "Through a relay"))
+        default: break
+        }
         return items
     }
 
@@ -455,12 +523,15 @@ private struct PhonesPage: View {
 
     var body: some View {
         Page(title: "Phones") {
-            Button(action: model.pairPhone) {
-                Label(model.pairingLink == nil ? "Pair a Phone…" : "Pairing…", systemImage: "plus")
+            // With no phones yet, the page itself offers the one button.
+            if !model.phones.isEmpty {
+                Button(action: model.pairPhone) {
+                    Label(model.pairingLink == nil ? "Pair a Phone…" : "Pairing…", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!model.hasRelay || model.pairingLink != nil)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(!model.hasRelay || model.pairingLink != nil)
         } content: {
             if let link = model.pairingLink {
                 PairingCard(link: link, expires: model.pairingExpires, cancel: model.cancelPairing)
@@ -483,7 +554,7 @@ private struct PhonesPage: View {
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 320), spacing: 16)], spacing: 16) {
                     ForEach(model.phones, id: \.id) { phone in
-                        PhoneCard(phone: phone, connected: model.session?.phoneName == phone.name) { model.removePhone(phone) }
+                        PhoneCard(model: model, phone: phone, connected: model.session?.phoneId == phone.id)
                     }
                 }
             }
@@ -492,10 +563,12 @@ private struct PhonesPage: View {
 }
 
 private struct PhoneCard: View {
+    let model: AppModel
     let phone: PairedPhone
     let connected: Bool
-    let remove: () -> Void
     @State private var confirming = false
+    @State private var renaming = false
+    @State private var newName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -507,21 +580,8 @@ private struct PhoneCard: View {
                     LinearGradient(colors: [Palette.inset, Palette.inset.opacity(0.5)], startPoint: .top, endPoint: .bottom),
                     in: RoundedRectangle(cornerRadius: Metrics.insetRadius, style: .continuous)
                 )
-                Menu {
-                    Button("Remove \(phone.name)…", role: .destructive) { confirming = true }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .frame(width: 26, height: 26)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .background(Palette.surface.opacity(0.8), in: Circle())
-                .padding(8)
-                .help("Phone actions")
-                .accessibilityLabel("Actions for \(phone.name)")
+                MoreMenu(label: "Actions for \(phone.name)") { actions }
+                    .padding(8)
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -542,7 +602,7 @@ private struct PhoneCard: View {
                       systemImage: phone.control ? "cursorarrow.motionlines" : "eye")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.inkSecondary)
-                Text("Paired \(phone.pairedAt.formatted(date: .abbreviated, time: .omitted))")
+                Text(history)
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.inkSecondary)
             }
@@ -550,11 +610,40 @@ private struct PhoneCard: View {
         .card(padding: 14)
         .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
             .strokeBorder(connected ? Palette.action.opacity(0.7) : .clear, lineWidth: 1.5))
+        .hoverLift()
+        .contextMenu { actions }
         .confirmationDialog("Remove \(phone.name)?", isPresented: $confirming) {
-            Button("Remove", role: .destructive, action: remove)
+            Button("Remove", role: .destructive) { model.removePhone(phone) }
         } message: {
-            Text("It's disconnected now and can't connect again until you pair it again.")
+            Text("\(connected ? "It's disconnected now and" : "It") can't connect again until you pair it again.")
         }
+        .alert("Rename this phone", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Rename") { model.renamePhone(phone, to: newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The name shows on this Mac and in the activity log.")
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if connected {
+            Button("Disconnect", action: model.disconnect)
+            Divider()
+        }
+        Button("Rename…") {
+            newName = phone.name
+            renaming = true
+        }
+        Button(phone.control ? "Make View Only" : "Allow Control") { model.setControl(phone, !phone.control) }
+        Divider()
+        Button("Remove…", role: .destructive) { confirming = true }
+    }
+
+    private var history: String {
+        if connected { return "Connected now" }
+        guard let last = phone.lastConnected else { return "Paired \(phone.pairedAt.formatted(date: .abbreviated, time: .omitted))" }
+        return "Last connected \(last.formatted(date: .abbreviated, time: .shortened))"
     }
 }
 
@@ -564,8 +653,29 @@ private struct FilesPage: View {
     @Bindable var model: AppModel
     var chooseFolder: () -> Void
     var confirmWholeMac: () -> Void
+    @State private var dropping = false
 
     var body: some View {
+        page
+            .overlay {
+                if dropping {
+                    RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                        .fill(Palette.action.opacity(0.08))
+                        .strokeBorder(Palette.action, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                        .padding(12)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.quick, value: dropping)
+            .dropDestination(for: URL.self) { urls, _ in
+                guard model.hasRelay else { return false }
+                for url in urls { model.shareFolder(url) }
+                return !urls.isEmpty
+            } isTargeted: { dropping = $0 && model.hasRelay }
+    }
+
+    private var page: some View {
         Page(title: "Shared Files") {
             Menu {
                 Button("Share a Folder…", action: chooseFolder)
@@ -606,7 +716,8 @@ private struct FilesPage: View {
                             .symbolRenderingMode(.hierarchical)
                     }
                     Text("No folders shared").font(.system(size: 18, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Text("Phones allowed to control this Mac can browse, download and add files in folders you share.")
+                    Text("Drag a folder here, or choose one. Phones allowed to control this Mac can browse, download and add files in it.")
+                        .multilineTextAlignment(.center)
                         .font(.system(size: 13)).foregroundStyle(Palette.inkSecondary)
                     Button("Share a Folder…", action: chooseFolder)
                         .buttonStyle(.borderedProminent).controlSize(.large)
@@ -616,18 +727,31 @@ private struct FilesPage: View {
                 .frame(maxWidth: .infinity)
                 .card()
             } else {
-                SettingsGroup(title: "Shared", footer: "Phones allowed to control this Mac can browse, download and add files here.") {
+                SettingsGroup(title: "Shared", footer: "Phones allowed to control this Mac can browse, download and add files here. Drag a folder onto this page to share it.") {
                     ForEach(model.folders, id: \.id) { folder in
                         SettingsRow(title: folder.isWholeMac ? "Whole Mac" : folder.name,
                                     detail: folder.isWholeMac ? "Every file you can open" : (folder.path as NSString).abbreviatingWithTildeInPath,
                                     symbol: folder.isWholeMac ? "internaldrive.fill" : "folder.fill",
                                     symbolTint: folder.isWholeMac ? Palette.warning : Palette.action) {
-                            Button("Stop Sharing") { model.stopSharing(folder) }
+                            MoreMenu(label: "Actions for \(folder.isWholeMac ? "Whole Mac" : folder.name)") { actions(for: folder) }
                         }
+                        .rowHover()
+                        .contextMenu { actions(for: folder) }
                     }
                 }
             }
         }
+    }
+}
+
+private extension FilesPage {
+    @ViewBuilder func actions(for folder: SharedFolder) -> some View {
+        Button("Show in Finder") {
+            let url = URL(fileURLWithPath: folder.path)
+            if folder.isWholeMac { NSWorkspace.shared.open(url) } else { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+        Divider()
+        Button("Stop Sharing", role: .destructive) { model.stopSharing(folder) }
     }
 }
 
