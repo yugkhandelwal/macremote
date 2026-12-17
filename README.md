@@ -12,7 +12,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 </p>
 
 <p align="center">
-  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.8.0 for Mac</b></a>
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.0 for Mac</b></a>
   &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
@@ -28,15 +28,13 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 | **Click, scroll and type** | Drag to move the pointer and tap to click, with Trackpad or Touch pointer modes, pinch to zoom, a full keyboard, and a key bar with ⌘ ⌥ ⌃ ⇧, arrows, esc, tab and F1–F12. |
 | **Show one window** | Pick any display or a single app window. A window fills the phone, follows moves and resizes, and taps land inside it. |
 | **Copy and paste** | **Copy** brings what's selected on the Mac to your phone in one tap; **Paste** sends your phone's clipboard to the Mac. |
-| **Move files** | Browse folders you share, download to the phone (Save to Files or Photos), and upload from it. From 0.9.0, previews show in the list and a transfer cut off by a lost connection continues where it stopped. |
-| **Phone View** (0.9.0) | The buttons, lists and fields of the window in front, redrawn at phone size, so you don't have to zoom. |
-| **Tell Me When** (0.9.0) | Mark part of the screen and put the phone away. It gets a notification when that part changes, or stops changing. |
-| **Privacy Curtain** (0.9.0) | Cover the Mac's own display while you work from the phone. The Mac locks when you disconnect. |
-| **Open and run** (0.9.0) | Open an app, run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
+| **Move files** | Browse folders you share, download to the phone (Save to Files or Photos), and upload from it. Previews show in the list, and a transfer cut off by a lost connection continues where it stopped. |
+| **Phone View** | The buttons, lists and fields of the window in front, redrawn at phone size, so you don't have to zoom. |
+| **Tell Me When** | Mark part of the screen and put the phone away. It gets a notification when that part changes, or stops changing. |
+| **Privacy Curtain** | Cover the Mac's own display while you work from the phone. The Mac locks when you disconnect. |
+| **Open and run** | Open an app, run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
 | **Use it from anywhere** | Home Wi-Fi or mobile data. The Mac connects out to your relay, so there's nothing to open on your router. |
 | **Stay in control** | Only phones you pair and approve can connect, as **view only** or with **control**. Sessions end after a period without use, and an activity log records every connection. |
-
-Rows marked 0.9.0 need the next version of the Mac app. The current download is 0.8.0.
 
 ## The phone
 
@@ -70,7 +68,7 @@ The phone app is a web page you add to your Home Screen, so there's no App Store
   - The relay address, with a check that it answers.
   - Screen Recording and Accessibility, each with a fix or test button.
   - Idle timeout and the activity log.
-  - From 0.9.0, check for updates and install them. Checking every day is off until you turn it on.
+  - Check for updates and install them. Checking every day is off until you turn it on.
 - **Shared folders:** phones see only folders you choose. Sharing the whole Mac is possible but sits behind an extra menu and a warning, and both the Mac and the phone show a warning while it's on.
 
 ### Setup, once
@@ -108,11 +106,9 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 | File | Version | For |
 | --- | --- | --- |
-| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.8.0 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.0 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
 
-**New in 0.8.0:** a redesigned Mac app with a sidebar and Settings in the same window, drawn Mac and iPhone art that shows the connection's state, a quieter setup assistant, and a phone app restyled to match in light and dark. Updating from 0.7.0 keeps your pairing.
-
-**Coming in 0.9.0:** Phone View, Tell Me When, Privacy Curtain, Open & Run, Mac Sound, resuming transfers, and updates inside the app. The plan and what has been tested are in [docs/improvement-plan.md](docs/improvement-plan.md).
+**New in 0.9.0:** Phone View, Tell Me When, Privacy Curtain, Open & Run, Mac Sound, several Macs on one phone, transfers that resume, updates inside the app, and steadier reconnecting. Some of these have only been tested with stand-ins so far; [docs/improvement-plan.md](docs/improvement-plan.md) lists which. Updating from 0.8.0 keeps your pairing.
 
 Anyone can download it from the link above, or you can send someone the DMG directly; see [docs/sharing.md](docs/sharing.md). Each release lists the file's SHA-256 checksum, so you can check a copy with `shasum -a 256 MacRemote.dmg`.
 
@@ -192,8 +188,8 @@ Before calling a build done, go through [docs/release-checklist.md](docs/release
 - Every phone needs the owner's approval, and can be removed at any time.
 - The Mac's identity key lives in its Secure Enclave and can't be copied off the Mac.
 - File access is limited to shared folders. Names like `..`, hidden files, and links that lead outside the folder are refused.
-- Tell Me When notifications (0.9.0) go from the Mac through your phone's own push service (Apple's, on an iPhone), encrypted so only your phone can read them. They never say what was on the screen.
-- Updates inside the app (0.9.0) come from this repository's releases, and install only if they're signed with the same certificate as the app you have.
+- Tell Me When notifications go from the Mac through your phone's own push service (Apple's, on an iPhone), encrypted so only your phone can read them. They never say what was on the screen.
+- Updates inside the app come from this repository's releases, and install only if they're signed with the same certificate as the app you have.
 - Nothing is recorded but connection and transfer events. The activity log never holds screen content, typing, clipboard text or file contents.
 
 Questions and fixes: [docs/troubleshooting.md](docs/troubleshooting.md).
