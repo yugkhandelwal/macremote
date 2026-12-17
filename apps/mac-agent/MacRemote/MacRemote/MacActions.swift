@@ -12,10 +12,17 @@ final class MacActions {
 
     func list() async -> [String: Any] {
         if testMode {
-            apps = ["/Applications/Notes.app": URL(filePath: "/Applications/Notes.app"), "/Applications/Safari.app": URL(filePath: "/Applications/Safari.app")]
-            shortcuts = ["A1": "Good Morning", "B2": "Empty Downloads"]
-            return ["apps": [["id": "/Applications/Notes.app", "n": "Notes"], ["id": "/Applications/Safari.app", "n": "Safari", "run": true]],
-                    "shortcuts": [["id": "A1", "n": "Good Morning"], ["id": "B2", "n": "Empty Downloads"]]]
+            // Apple's own apps, so a test shows a real drawer without naming what's installed here. Opening them only prints.
+            let found = Self.installedApps().filter { $0.path.hasPrefix("/System/") }
+            apps = Dictionary(found.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+            shortcuts = ["A1": "Good Morning", "B2": "Empty Downloads", "C3": "Start Focus Time", "D4": "Text Last Image"]
+            return [
+                "apps": found.map { url in
+                    let name = url.deletingPathExtension().lastPathComponent
+                    return ["id": url.path, "n": name, "run": ["Finder", "Notes", "Mail"].contains(name)] as [String: Any]
+                },
+                "shortcuts": shortcuts.sorted { $0.key < $1.key }.map { ["id": $0.key, "n": $0.value] }
+            ]
         }
         let running = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.bundleURL?.standardizedFileURL.path })
         let found = await Task.detached { Self.installedApps() }.value
@@ -52,12 +59,12 @@ final class MacActions {
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    /// An app's icon as a small PNG, for the phone's lists. Only apps the phone was told about: installed or open ones.
+    /// An app's icon as a small PNG, for the phone's drawer and lists. Only apps the phone was told about: installed or open ones.
     func icon(_ id: String) -> String? {
         // Safari's place in Applications is a link; its icon would carry an arrow.
         let listed = apps[id] ?? NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == id }?.bundleURL
         guard let url = listed?.resolvingSymlinksInPath(), FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let pixels = 96
+        let pixels = 144 // 60 points in the phone's app drawer
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()

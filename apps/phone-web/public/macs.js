@@ -61,6 +61,7 @@ export function createMacs({ leave, scan, toast }) {
       return item;
     }));
     title.textContent = current?.name || 'Your Mac';
+    document.querySelector('#mac-now').textContent = current?.name ?? '';
   }
 
   async function refresh() {

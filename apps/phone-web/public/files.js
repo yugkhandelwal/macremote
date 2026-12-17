@@ -4,7 +4,8 @@
 // Requests and replies are JSON text. File bytes are binary messages that start with the transfer's 4-byte id.
 import { Sha256 } from './sha256.js';
 import { randomNonce } from './identity.js';
-import { ask, createSheet, icon } from './sheet.js';
+import { createSpeed, createSpring } from './motion.js';
+import { ask, createSheet, icon, showProblem } from './sheet.js';
 
 const CHUNK = 64 * 1024;
 const HIGH_WATER = 4 * 1024 * 1024;
@@ -14,6 +15,8 @@ const RESUME_MS = 10 * 60 * 1000;        // How long a cut-off transfer waits fo
 const ANSWER_MS = 15000;                 // A listing that takes longer than this has been lost.
 const ROWS = 200;                        // Rows added at a time, so long folders open at once.
 const FILTER_FROM = 12;                  // Folders with at least this many items get a filter field.
+const SWIPE_PX = 72;                     // A file pulled this far to the left downloads.
+const LEAVE_MS = 4000;                   // How long a transfer that's over stays listed.
 const BLOB_EVERY = 16 * 1024 * 1024;     // Received pieces are merged into a Blob this often, which the browser can keep on disk.
 
 export function formatSize(bytes) {
@@ -49,13 +52,16 @@ export function fileIcon(name) {
   return 'file';
 }
 
+/** Files whose preview says more than their name, so it's drawn larger. */
+const PICTURED = ['image', 'video'];
+
 /** Files the Mac can usually draw a small picture of. */
 const PREVIEWED = /\.(jpe?g|png|heic|gif|webp|tiff?|svg|psd|dng|mp4|mov|m4v|pdf|pages|numbers|key|docx?|xlsx?|pptx?)$/i;
 
-export function createFiles({ toast, onBack }) {
-  const button = document.querySelector('#files');
+export function createFiles({ toast }) {
   const element = document.querySelector('#files-sheet');
-  const sheet = createSheet(element);
+  // From the left edge, a folder goes up one; the list of folders goes back to the menu.
+  const sheet = createSheet(element, { onEdge: () => !!place && (up(), true) });
   const path = document.querySelector('#files-path');
   const search = document.querySelector('#files-search');
   const filter = document.querySelector('#files-filter');
@@ -69,6 +75,7 @@ export function createFiles({ toast, onBack }) {
   const warning = document.querySelector('#files-warning');
   const transfers = document.querySelector('#transfers');
   const picker = document.querySelector('#files-pick');
+  const problem = document.querySelector('#files-problem');
 
   let channel = null;
   let nextId = 1;
@@ -221,14 +228,143 @@ export function createFiles({ toast, onBack }) {
       });
     }
     const date = new Date(entry.m * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-    return entryRow({ label: entry.n, detail: `${formatSize(entry.s)} · ${date}`, image: fileIcon(entry.n),
-      preview: PREVIEWED.test(entry.n) ? { at, entry } : null, onTap: () => download(at, entry) });
+    const key = keyOf(at, entry.n);
+    const image = fileIcon(entry.n);
+    const item = entryRow({ label: entry.n, detail: `${formatSize(entry.s)} · ${date}`, image, kind: PICTURED.includes(image) ? 'file pictured' : 'file',
+      preview: PREVIEWED.test(entry.n) ? { at, entry } : null, onTap: () => tapped(at, entry, key) });
+    item.about = item.querySelector('.detail').textContent;
+    item.firstElementChild.append(icon('download'));
+    item.start = () => tapped(at, entry, key);
+    rows.set(key, item);
+    if (downloads.has(key)) paint(key);
+    return item;
   }
+
+  /** A file that's on its way can't be asked for again; one that's here is saved. */
+  function tapped(at, entry, key) {
+    const state = downloads.get(key);
+    if (!state || state.phase === 'failed') download(at, entry, key);
+    else if (state.phase === 'ready') state.act();
+  }
+
+  // MARK: Downloads, shown on the file itself
+
+  const keyOf = (at, name) => JSON.stringify([at.folder.id, ...at.path, name]);
+  const rows = new Map();       // the files being shown: key → row
+  const downloads = new Map();  // key → { phase: running, waiting, ready or failed; part; text; act; card }
+
+  function ring() {
+    const made = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    made.setAttribute('viewBox', '0 0 32 32');
+    made.setAttribute('class', 'ring');
+    made.setAttribute('aria-hidden', 'true');
+    for (const [tag, attributes] of [['circle', { class: 'track', cx: 16, cy: 16, r: 13 }], ['circle', { class: 'part', cx: 16, cy: 16, r: 13, pathLength: 1 }],
+      ['path', { class: 'cross', d: 'm12.5 12.5 7 7m0-7-7 7' }], ['path', { class: 'tick', pathLength: 1, d: 'm10.500 16.500 4 4 7-8' }]]) {
+      const shape = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+      made.append(shape);
+    }
+    return made;
+  }
+
+  /** Brings a file's row up to date with its download. */
+  function paint(key) {
+    const item = rows.get(key);
+    const state = downloads.get(key);
+    if (!item) return;
+    const label = item.querySelector('.name').textContent;
+    const detail = item.querySelector('.detail');
+    let end = item.querySelector('.row-action');
+    const showsEnd = state && state.phase !== 'failed';
+    item.classList.toggle('with-action', !!showsEnd);
+    item.classList.toggle('failed', state?.phase === 'failed');
+    detail.textContent = state?.text ?? item.about;
+    if (!showsEnd) return void end?.remove();
+    if (!end) {
+      end = document.createElement('button');
+      end.append(ring());
+      end.addEventListener('click', () => downloads.get(key)?.act());
+      item.append(end);
+    }
+    end.className = `row-action ${state.phase}`;
+    end.style.setProperty('--part', state.phase === 'ready' ? 1 : state.part);
+    if (state.phase !== 'ready') end.setAttribute('aria-label', `Cancel downloading ${label}`);
+    else if (!end.querySelector('.save')) {
+      end.setAttribute('aria-label', `Save ${label}`);
+      end.append(Object.assign(document.createElement('span'), { className: 'save', textContent: 'Save' }));
+    }
+  }
+
+  /** The list at the top is for what can't be shown on a row here: uploads, and files of other folders. */
+  function placeCards() {
+    for (const [key, { card }] of downloads) card.hidden = rows.get(key)?.isConnected ?? false;
+    transfers.hidden = [...transfers.children].every(card => card.hidden);
+  }
+
+  // Pulling a file to the left downloads it, like tapping it.
+  let swipe = null;
+  list.addEventListener('pointerdown', event => {
+    const item = event.target.closest('li');
+    if (!item?.start || event.target.closest('.row-action') || event.button > 0) return;
+    swipe?.back.stop();
+    const entry = item.firstElementChild;
+    const speed = createSpeed();
+    const next = { id: event.pointerId, item, x: event.clientX, y: event.clientY, at: 0, going: false, speed };
+    next.back = createSpring(() => next.at, x => {
+      next.at = x;
+      entry.style.transform = x ? `translate3d(${x}px, 0, 0)` : '';
+      item.classList.toggle('pulled', x !== 0);
+      item.classList.toggle('far', x <= -SWIPE_PX);
+    });
+    next.move = x => {
+      next.back.stop();
+      next.at = x;
+      entry.style.transform = `translate3d(${x}px, 0, 0)`;
+      item.classList.add('pulled');
+      item.classList.toggle('far', x <= -SWIPE_PX);
+    };
+    swipe = next;
+  });
+  list.addEventListener('pointermove', event => {
+    if (swipe?.id !== event.pointerId || swipe.over) return;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    if (!swipe.going) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (dx > 0 || Math.abs(dx) < Math.abs(dy) * 1.5) return void (swipe.over = true);
+      swipe.going = true;
+      swipe.x = event.clientX;
+      try { list.setPointerCapture(event.pointerId); } catch {}
+    }
+    const pull = Math.max(0, swipe.x - event.clientX);
+    // Past the point where it counts, it follows less.
+    swipe.move(-(pull > SWIPE_PX ? SWIPE_PX + (pull - SWIPE_PX) * 0.35 : pull));
+    swipe.speed.add(swipe.at);
+  });
+  let swiped = false;
+  for (const type of ['pointerup', 'pointercancel']) {
+    list.addEventListener(type, event => {
+      if (swipe?.id !== event.pointerId || !swipe.going) return;
+      const { at, item, back, speed } = swipe;
+      swipe.going = false;
+      swipe.over = true;
+      back.to(0, speed.at());
+      swiped = true;
+      setTimeout(() => { swiped = false; });
+      if (type === 'pointerup' && at <= -SWIPE_PX) item.start();
+    });
+  }
+  // A pull that ends on a file isn't a tap on it.
+  list.addEventListener('click', event => {
+    if (swiped) event.stopImmediatePropagation();
+    swiped = false;
+  }, true);
 
   function addRows() {
     if (!place || rendered >= matching.length) return;
     list.append(...matching.slice(rendered, rendered + ROWS).map(entry => itemRow(place, entry)));
     rendered += ROWS;
+    placeCards();
   }
   new IntersectionObserver(seen => { if (seen.some(entry => entry.isIntersecting)) addRows(); },
     { root: element, rootMargin: '600px' }).observe(end);
@@ -243,9 +379,17 @@ export function createFiles({ toast, onBack }) {
     matching = words ? items.filter(entry => entry.n.toLocaleLowerCase().includes(words)) : items;
     rendered = 0;
     list.replaceChildren();
+    rows.clear();
+    // Names line up: if any picture here is large, every row leaves as much room.
+    list.classList.toggle('pictures', can.has('thumb') && matching.some(entry => !entry.d && PICTURED.includes(fileIcon(entry.n))));
     addRows();
-    if (!matching.length) say(words ? `Nothing here matches “${filter.value.trim()}”.` : 'This folder is empty.');
-    else if (!words && place.total > items.length) say(`Showing the first ${items.length.toLocaleString()} of ${place.total.toLocaleString()} items.`);
+    placeCards();
+    problem.replaceChildren();
+    if (!matching.length) {
+      say('');
+      if (words) showProblem(problem, `Nothing here matches “${filter.value.trim()}”.`, 'Clear Filter', () => { filter.value = ''; render(); }, 'search');
+      else showProblem(problem, 'This folder is empty.', 'Upload a File', () => picker.click(), 'folder');
+    } else if (!words && place.total > items.length) say(`Showing the first ${items.length.toLocaleString()} of ${place.total.toLocaleString()} items.`);
     else say('');
   }
   filter.addEventListener('input', render);
@@ -285,7 +429,8 @@ export function createFiles({ toast, onBack }) {
     place = next;
     const shown = place;
     upload.hidden = !place;
-    back.setAttribute('aria-label', place ? 'Back' : 'Back to menu');
+    back.setAttribute('aria-label', place ? 'Back' : 'Back to control panel');
+    element.classList.toggle('deeper', !!place);
     title.textContent = place ? (place.path.at(-1) ?? place.folder.name) : 'Files';
     warning.hidden = !place?.folder.whole;
     showPath();
@@ -296,6 +441,9 @@ export function createFiles({ toast, onBack }) {
       filter.value = '';
       search.hidden = true;
       list.replaceChildren();
+      rows.clear();
+      problem.replaceChildren();
+      placeCards();
       element.scrollTop = 0;
       // Only a wait long enough to notice gets placeholder rows.
       waitingRows = setTimeout(() => {
@@ -308,7 +456,9 @@ export function createFiles({ toast, onBack }) {
         const { folders, can: abilities } = await request({ t: 'folders' }, ['folders'], ANSWER_MS);
         can = new Set(Array.isArray(abilities) ? abilities : []);
         if (place !== shown) return;
-        say(folders.length ? '' : 'No folders are shared yet. On your Mac, open MacRemote, go to Shared Files and click Share a Folder.');
+        say('');
+        problem.replaceChildren();
+        if (!folders.length) showProblem(problem, 'No folders are shared yet. On your Mac, open MacRemote, go to Shared Files and click Share a Folder.', 'Check Again', () => show(null, 'push'), 'folder');
         list.replaceChildren(...folders.map(folder => entryRow({
           label: folder.name, detail: folder.whole ? 'Every file on your Mac' : null, image: folder.whole ? 'warning' : 'folder',
           kind: folder.whole ? 'folder whole' : 'folder', open: true, onTap: () => show({ folder, path: [] }, 'push')
@@ -325,24 +475,19 @@ export function createFiles({ toast, onBack }) {
       slide(motion);
     } catch (error) {
       if (place !== shown) return;
-      say(error.message);
-      list.replaceChildren(entryRow({ label: 'Try Again', image: 'folder', kind: 'folder', onTap: () => show(shown, 'push') }));
+      say('');
+      list.replaceChildren();
+      rows.clear();
+      placeCards();
+      showProblem(problem, error.message, 'Try Again', () => show(shown, 'push'), 'warning');
     } finally {
       clearTimeout(waitingRows);
     }
   }
 
-  back.addEventListener('click', () => {
-    if (!place) {
-      sheet.close();
-      onBack();
-    } else show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
-  });
+  const up = () => show(place.path.length ? { folder: place.folder, path: place.path.slice(0, -1) } : null, 'pop');
+  back.addEventListener('click', () => place ? up() : sheet.back());
 
-  button.addEventListener('click', () => {
-    sheet.open();
-    show(place);
-  });
   done.addEventListener('click', sheet.close);
 
   // MARK: Transfers
@@ -363,30 +508,49 @@ export function createFiles({ toast, onBack }) {
     action.textContent = 'Cancel';
     row.append(icon(direction), label, bar, status, action);
     transfers.prepend(row);
-    transfers.hidden = false;
+    const remove = () => {
+      row.remove();
+      placeCards();
+    };
+    if (direction === 'upload') placeCards();
     return {
+      element: row,
       progress(done, total) {
         bar.value = total ? done / total : 0;
         status.textContent = `${formatSize(done)} of ${formatSize(total)}`;
       },
       wait() { status.textContent = 'Waiting to reconnect. It continues where it stopped.'; },
-      end(text, { keep = false } = {}) {
+      /** It's over. Something that went wrong stays until it's dismissed; the rest leaves by itself. */
+      end(text, { keep = false, wrong = false } = {}) {
         bar.hidden = true;
         status.textContent = text;
-        if (!keep) action.remove();
+        if (keep) return;
+        if (wrong) {
+          action.textContent = 'Dismiss';
+          action.onclick = remove;
+        } else {
+          action.remove();
+          setTimeout(remove, LEAVE_MS);
+        }
       },
-      action,
-      remove() {
-        row.remove();
-        transfers.hidden = !transfers.children.length;
-      }
+      action, remove
     };
   }
 
-  function download(at, entry) {
+  function download(at, entry, key) {
     if (entry.s > MAX_DOWNLOAD) return toast(`Files over ${formatSize(MAX_DOWNLOAD)} are too big to download to the phone`, 'error');
     if (channel?.readyState !== 'open') return toast('Not connected', 'error');
+    downloads.get(key)?.card.remove();
     const row = transferRow(entry.n, 'download');
+    const state = { phase: 'running', part: 0, text: `0 B of ${formatSize(entry.s)}`, act: () => row.action.click(), card: row.element };
+    downloads.set(key, state);
+    const tell = change => {
+      if (downloads.get(key) !== state) return;
+      Object.assign(state, change);
+      paint(key);
+    };
+    tell({});
+    placeCards();
     const cancelled = new AbortController();
     let id = 0;
     let blobs = [];
@@ -404,17 +568,25 @@ export function createFiles({ toast, onBack }) {
       pending = received = 0;
       hash = new Sha256();
     };
-    const stop = text => {
+    const stop = (text, wrong = true) => {
       finished = true;
       incoming.delete(id);
       waiting.delete(id);
       startOver();
-      row.end(text);
+      row.end(text, { wrong });
+      if (wrong) return tell({ phase: 'failed', text: `${text} Tap to try again.` });
+      if (downloads.get(key) === state) downloads.delete(key);
+      paint(key);
+      placeCards();
+    };
+    const progressed = () => {
+      row.progress(received, size);
+      tell({ phase: 'running', part: size ? received / size : 0, text: `${formatSize(received)} of ${formatSize(size)}` });
     };
     row.action.onclick = () => {
       cancelled.abort();
       if (channel?.readyState === 'open') channel.send(JSON.stringify({ t: 'cancel', id }));
-      stop('Cancelled');
+      stop('Cancelled', false);
     };
     const transfer = {
       add(bytes) {
@@ -427,7 +599,7 @@ export function createFiles({ toast, onBack }) {
           pending = 0;
         }
         received += bytes.byteLength;
-        row.progress(received, size);
+        progressed();
       },
       finish(message) {
         if (finished) return;
@@ -442,15 +614,17 @@ export function createFiles({ toast, onBack }) {
         row.end(`${formatSize(file.size)} · ready`, { keep: true });
         row.action.textContent = 'Save';
         row.action.onclick = () => save(file);
+        tell({ phase: 'ready', part: 1, text: `${formatSize(file.size)} · ready to save` });
       },
       /** The connection went away: carry on from here when it's back. */
       async fail(text) {
         if (finished) return;
         incoming.delete(id);
-        if (!can.has('resume')) return stop(text);
+        if (!can.has('resume')) return stop(`${text}.`);
         row.wait();
+        tell({ phase: 'waiting', text: 'Continues when you’re connected' });
         if (await nextChannel(cancelled.signal)) begin();
-        else if (!finished) stop(text);
+        else if (!finished) stop(`${text}.`);
       }
     };
     function begin() {
@@ -462,7 +636,7 @@ export function createFiles({ toast, onBack }) {
         if ((message.from ?? 0) !== received) startOver();
         size = message.size;
         modified = message.m ?? null;
-        row.progress(received, size);
+        progressed();
       }, error => { if (incoming.has(id)) stop(error.message); });
       channel.send(JSON.stringify({
         t: 'get', id, folder: at.folder.id, path: [...at.path, entry.n], ...(from && { from, size, m: modified })
@@ -574,9 +748,9 @@ export function createFiles({ toast, onBack }) {
         return await attempt();
       } catch (error) {
         if (signal.aborted) return;
-        if (error.message !== LOST || !can.has('resume')) return row.end(error.message);
+        if (error.message !== LOST || !can.has('resume')) return row.end(error.message, { wrong: true });
         row.wait();
-        if (!await nextChannel(signal)) return signal.aborted || row.end(LOST);
+        if (!await nextChannel(signal)) return signal.aborted || row.end(LOST, { wrong: true });
       }
     }
   }
@@ -591,12 +765,15 @@ export function createFiles({ toast, onBack }) {
   }
 
   return {
+    open() {
+      sheet.open();
+      show(place);
+    },
     attach(next) {
       channel = next;
       channel.binaryType = 'arraybuffer';
       channel.addEventListener('message', onMessage);
       channel.addEventListener('close', () => { if (channel === next) failAll(LOST); });
-      button.hidden = false;
       const ready = () => {
         for (const token of abandoned.splice(0)) next.send(JSON.stringify({ t: 'cancel', id: nextId++, token }));
         for (const resume of [...resuming]) resume(next);
@@ -610,7 +787,6 @@ export function createFiles({ toast, onBack }) {
       channel.removeEventListener('message', onMessage);
       channel = null;
       failAll(LOST);
-      button.hidden = true;
     },
     close: sheet.close
   };

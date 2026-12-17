@@ -6,20 +6,22 @@ import {
 import { createLock } from '/lock.js';
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
-import { createFiles } from '/files.js';
 import { createScreens } from '/screens.js';
 import { createAutoQuality } from '/quality.js';
 import { createMac } from '/mac.js';
-import { createView } from '/view.js';
-import { createWatch } from '/watch.js';
+import { createLevels } from '/levels.js';
+import { createLater } from '/later.js';
+import { createBell } from '/bell.js';
 import { createDesktops } from '/desktops.js';
-import { createActions } from '/actions.js';
+import { createCurtain } from '/curtain.js';
 import { createSound, tuned } from '/sound.js';
 import { createMacs } from '/macs.js';
 import { createSheet, icon } from '/sheet.js';
+import { createSpeed, createSpring, resist } from '/motion.js';
 
 const ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const video = document.querySelector('#video');
+const stage = document.querySelector('#stage');
 const panel = document.querySelector('#panel');
 const status = document.querySelector('#status');
 const stateWord = document.querySelector('#state-word');
@@ -42,13 +44,29 @@ const toggleKeys = document.querySelector('#toggle-keys');
 const pairCodeLine = document.querySelector('#pair-code');
 const unlockButton = document.querySelector('#unlock');
 const mediaTiles = document.querySelector('#media');
-const files = createFiles({ toast: (...message) => toast(...message), onBack: () => backToMenu() });
-const screens = createScreens({ toast: (...message) => toast(...message) });
+const levelTiles = document.querySelector('#levels');
+const say = (...message) => toast(...message);
 const mac = createMac();
-createView({ mac });
-createActions({ mac, toast: (...message) => toast(...message) });
-const desktops = createDesktops({ mac, toast: (...message) => toast(...message) });
-const watching = createWatch({ mac, video, toast: (...message) => toast(...message) });
+const screens = createScreens({ mac, toast: say });
+const desktops = createDesktops({ mac, screens, toast: say, pictureBox: () => pictureBox(), onPlace: place => showPlace(place) });
+const bell = createBell({ mac, toast: say });
+createCurtain({ mac, toast: say });
+
+// These pages' scripts come after the picture.
+const later = createLater({ mac, toast: say });
+let filesChannel = null;
+const filesButton = document.querySelector('#files');
+const files = later.page(filesButton, async () => {
+  const page = (await import('/files.js')).createFiles({ toast: say });
+  if (filesChannel) page.attach(filesChannel);
+  return page;
+});
+later.page(document.querySelector('#actions'), async () => (await import('/actions.js')).createActions({ mac, toast: say }), 'actions');
+later.page(document.querySelector('#view'), async () => (await import('/view.js')).createView({ mac }), 'view');
+later.page(document.querySelector('#watch'), async () => {
+  const page = (await import('/watch.js')).createWatch({ mac, screens, video, toast: say, onWatching: bell.show });
+  return { open: () => bell.isWatching ? bell.offerStop() : page.open() };
+}, 'watch');
 const sound = createSound({
   mac, toast: (...message) => toast(...message),
   openChannel: () => peer?.createDataChannel('sound', { ordered: false, maxRetransmits: 0 }) ?? null
@@ -123,7 +141,13 @@ const controls = createControls({
     if (way === 'up') desktops.open();
     else if (way !== 'down') desktops.step(way === 'left' ? 1 : -1);
   },
-  onPointer: trackpad => toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info'),
+  onLean: x => lean(x),
+  onKeys: () => setAllKeys(!allKeys),
+  touch: localStorage.getItem('pointer') === 'touch',
+  onPointer(trackpad) {
+    localStorage.setItem('pointer', trackpad ? 'trackpad' : 'touch');
+    toast(trackpad ? 'Trackpad: slide to move the Mac\'s pointer' : 'Touch: tap exactly where you want to click', 'info');
+  },
   onZoom: scale => { zoomReset.hidden = scale === 1; },
   onMode: (control, why, message) => {
     viewOnly = !control;
@@ -136,16 +160,44 @@ const controls = createControls({
 
 zoomReset.addEventListener('click', () => controls.resetZoom());
 
-// MARK: Menu
+// MARK: Control panel
 
-const menuSheet = createSheet(document.querySelector('#menu'), { backdrop: document.querySelector('#menu-backdrop') });
+/** Where the Mac's picture is on this screen when nothing has moved it. */
+function pictureBox() {
+  if (!video.videoWidth) return null;
+  const scale = Math.min(video.offsetWidth / video.videoWidth, video.offsetHeight / video.videoHeight);
+  const [width, height] = [video.videoWidth * scale, video.videoHeight * scale];
+  return { left: (video.offsetWidth - width) / 2, top: (video.offsetHeight - height) / 2, width, height };
+}
+
+/** How far the picture moves up so the Mac stays in view above the panel: only as much as it needs, and as there's room for. */
+function liftFor(panelHeight) {
+  if (!video.videoWidth || matchMedia('(orientation: landscape)').matches) return 0;
+  const { top, height } = pictureBox();
+  const room = top - parseFloat(getComputedStyle(topbar).top);
+  return Math.max(0, Math.min(room, top + height + 10 - (innerHeight - panelHeight)));
+}
+const menuSheet = createSheet(document.querySelector('#menu'), {
+  onMove(shown, byHand) {
+    stage.style.transition = byHand ? 'none' : shown ? 'transform var(--standard) var(--ease-smooth)' : 'transform var(--leave) var(--ease-smooth)';
+    const lift = shown ? liftFor(menu.offsetHeight) * shown : 0;
+    stage.style.transform = lift ? `translateY(${-lift}px)` : '';
+  }
+});
 const menu = menuSheet.element;
+// Half-height pages are as tall as the panel they come from, so the picture stays where it is.
+new ResizeObserver(() => menu.offsetHeight && document.documentElement.style.setProperty('--half', `${menu.offsetHeight}px`)).observe(menu);
+const levels = createLevels({ mac, toast: (...message) => toast(...message), isOpen: () => menuSheet.isOpen });
+const settings = createSheet(document.querySelector('#settings-sheet'));
+document.querySelector('#settings').addEventListener('click', settings.open);
+document.querySelector('#settings-close').addEventListener('click', settings.close);
 const guide = createSheet(document.querySelector('#guide'), { onClosed: () => localStorage.setItem('guide', 'seen') });
 document.querySelector('#guide-close').addEventListener('click', guide.close);
+document.querySelector('#gestures').addEventListener('click', guide.open);
 
 /** Shows only the menu items that work right now. */
 function offerControl(control) {
-  clipboardButtons.hidden = toggleKeys.hidden = mediaTiles.hidden = !control;
+  clipboardButtons.hidden = levelTiles.hidden = mediaTiles.hidden = toggleKeys.closest('label').hidden = !control;
 }
 
 function showMenuDetail() {
@@ -155,44 +207,111 @@ function showMenuDetail() {
 function openMenu() {
   showMenuDetail();
   menuSheet.open();
+  levels.look();
 }
 const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);
 document.querySelector('#menu-close').addEventListener('click', closeMenu);
-/** Back from a menu page to the menu. From the connect screen there's no menu, so the page just closes. */
-function backToMenu() {
-  if (panel.hidden) openMenu();
-}
-for (const back of document.querySelectorAll('[data-back]')) {
-  back.addEventListener('click', () => {
-    back.closest('section').querySelector('[id$="-close"]').click();
-    backToMenu();
-  });
-}
-// Every menu item closes the menu (each also has its own listener), except the switches and the sound and
-// brightness tiles, which stay so they can be tapped several times.
+// Every button closes the panel (each also has its own listener), except those that open a page over it, the ones that
+// stay lit, and the sound, brightness and music buttons, which can be tapped again and again.
 menu.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.media) {
-    controls.media(button.dataset.media);
+    if (button.dataset.media !== 'mute' || !levels.toggleMute()) controls.media(button.dataset.media);
     return;
   }
-  if (button.getAttribute('role') !== 'switch') closeMenu();
+  if (button.getAttribute('role') !== 'switch' && !('page' in button.dataset)) closeMenu();
 });
 
 // The key bar can be hidden for more room; the floating ••• button stays for the menu.
 let keysHidden = localStorage.getItem('keys') === 'hidden';
 function showKeys() {
   document.body.classList.toggle('keys-hidden', keysHidden);
-  toggleKeys.setAttribute('aria-checked', String(!keysHidden));
+  toggleKeys.checked = !keysHidden;
 }
-toggleKeys.addEventListener('click', () => {
-  keysHidden = !keysHidden;
+toggleKeys.addEventListener('change', () => {
+  keysHidden = !toggleKeys.checked;
   localStorage.setItem('keys', keysHidden ? 'hidden' : 'shown');
   showKeys();
 });
 showKeys();
+if (!('switch' in HTMLInputElement.prototype)) document.documentElement.classList.add('no-switch');
+
+// One row of keys by default, all of them with the arrow or a swipe up. People who knew the full bar start with it.
+const allKeysButton = document.querySelector('#all-keys');
+const BAR_SWIPE_PX = 22;
+const knewFullBar = !localStorage.getItem('bar') && localStorage.getItem('guide') === 'seen';
+let allKeys = knewFullBar || localStorage.getItem('bar') === 'all';
+
+function setAllKeys(all, { still = false } = {}) {
+  const before = toolbar.offsetHeight;
+  const beforeWidth = toolbar.offsetWidth;
+  allKeys = all;
+  document.body.classList.toggle('all-keys', all);
+  allKeysButton.setAttribute('aria-expanded', String(all));
+  allKeysButton.setAttribute('aria-label', all ? 'Fewer keys' : 'All keys');
+  if (still) return;
+  localStorage.setItem('bar', all ? 'all' : 'few');
+  // The page takes its new shape at once; the bar and the picture then travel there from where they were.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const motion = { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+  if (matchMedia('(orientation: landscape)').matches) {
+    const wider = toolbar.offsetWidth - beforeWidth;
+    if (wider > 0) toolbar.animate({ transform: [`translateX(${wider}px)`, 'none'] }, motion);
+    stage.animate({ transform: [`translateX(${wider / 2}px)`, 'none'] }, motion);
+    return;
+  }
+  const moved = toolbar.offsetHeight - before;
+  if (!moved) return;
+  toolbar.animate({ transform: [`translateY(${moved}px)`, 'none'] }, motion);
+  stage.animate({ transform: [`translateY(${moved / 2}px)`, 'none'] }, motion);
+}
+setAllKeys(allKeys, { still: true });
+
+// In landscape the keys take the width the picture leaves over, and may use the camera's strip when it's on the far side.
+const noteRatio = () => video.videoWidth && document.documentElement.style.setProperty('--ratio', String(video.videoWidth / video.videoHeight));
+video.addEventListener('resize', noteRatio);
+video.addEventListener('loadedmetadata', noteRatio);
+/** 90 means the phone's top is at the left. */
+const noteCamera = () => document.documentElement.classList.toggle('camera-left', window.orientation === 90);
+window.addEventListener('orientationchange', noteCamera);
+noteCamera();
+
+let barSwipe = null;
+toolbar.addEventListener('pointerdown', event => { barSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, done: false }; });
+toolbar.addEventListener('pointermove', event => {
+  if (barSwipe?.id !== event.pointerId || barSwipe.done || matchMedia('(orientation: landscape)').matches) return;
+  const y = event.clientY - barSwipe.y;
+  if (Math.abs(y) < BAR_SWIPE_PX || Math.abs(y) < Math.abs(event.clientX - barSwipe.x)) return;
+  barSwipe.done = true;
+  if (allKeys !== y < 0) setAllKeys(y < 0);
+});
+// A swipe that ends on a key doesn't press it.
+toolbar.addEventListener('click', event => {
+  if (barSwipe?.done) event.stopImmediatePropagation();
+  barSwipe = null;
+}, true);
+
+// MARK: Desktop swipes: the picture goes with the fingers at once, then the Mac brings in the next desktop.
+
+let leaning = 0;
+let leanSpeed = null;
+const leanBack = createSpring(() => leaning, x => {
+  leaning = x;
+  stage.style.translate = x ? `${x}px 0` : '';
+});
+
+/** `x` is how far the fingers have gone, or null once they've lifted. */
+function lean(x) {
+  if (x === null) return void (leaning && leanBack.to(0, leanSpeed?.at() ?? 0));
+  if (!desktops.available) return;
+  if (!leaning || leanBack.moving) leanSpeed = createSpeed();
+  leanBack.stop();
+  leaning = resist(x, stage.clientWidth * (desktops.isEnd(x < 0 ? 1 : -1) ? 0.06 : 0.3));
+  leanSpeed.add(leaning);
+  stage.style.translate = `${leaning}px 0`;
+}
 
 // The phone keyboard covers the bottom of the screen without resizing the page; lift the key bar above it.
 if (window.visualViewport) {
@@ -212,7 +331,7 @@ const lock = createLock({ button: document.querySelector('#lock'), toast: (...me
 /** With the lock on, waits for Face ID (or the passcode) before connecting. */
 async function unlocked() {
   if (!lock.required || lock.unlocked) return;
-  show('Locked. Unlock to connect to your Mac.', false, { busy: false, state: 'off' });
+  show('Unlock to connect to your Mac.', false, { busy: false, state: 'off', word: 'Locked' });
   unlockButton.hidden = false;
   try {
     await new Promise(resolve => {
@@ -226,19 +345,64 @@ async function unlocked() {
 
 let toastTimer = null;
 const TOAST_ICONS = { done: 'check', error: 'warning', info: 'info' };
-/** `kind` is done, error or info. Errors stay longer: there's more to read. */
-function toast(message, kind = 'done') {
+/** `kind` is done, error or info. Errors stay longer: there's more to read. With `retry`, they carry a button for it. */
+function toast(message, kind = 'done', retry = null) {
   const text = document.createElement('span');
   text.textContent = message;
+  const parts = [icon(TOAST_ICONS[kind]), text];
+  if (retry) {
+    const again = document.createElement('button');
+    again.textContent = 'Try Again';
+    again.addEventListener('click', () => {
+      hideToast();
+      retry();
+    });
+    parts.push(again);
+  }
+  showToast(kind, ...parts);
+}
+
+/** One capsule: while it's up, new words take the old ones' place and it changes its width to fit. */
+function showToast(kind, ...parts) {
+  const before = toastLine.hidden || toastLine.classList.contains('leaving') ? 0 : toastLine.offsetWidth;
+  if (parts.length) toastLine.replaceChildren(...parts);
   toastLine.dataset.kind = kind;
   toastLine.classList.remove('leaving');
-  toastLine.replaceChildren(icon(TOAST_ICONS[kind]), text);
   toastLine.hidden = false;
+  const after = toastLine.offsetWidth;
+  if (before && parts.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const motion = { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+    if (before !== after) toastLine.animate({ width: [`${before}px`, `${after}px`] }, motion);
+    for (const part of parts) part.animate({ opacity: [0, 1] }, motion);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastLine.classList.add('leaving');
-    toastTimer = setTimeout(() => { toastLine.hidden = true; }, 200);
-  }, kind === 'error' ? 4000 : 2500);
+  toastTimer = setTimeout(hideToast, kind === 'error' ? 10000 : 2500);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastLine.classList.add('leaving');
+  toastTimer = setTimeout(() => { toastLine.hidden = true; }, 200);
+}
+// An error can be put away once it's read.
+toastLine.addEventListener('click', event => { if (!event.target.closest('button')) hideToast(); });
+
+/** Where the person is among the Mac's desktops: a dot for each, the current one long, and its name once it's known. */
+function showPlace(place) {
+  let dots = toastLine.querySelector('.dots');
+  if (!place) return void (toastLine.hidden ||= !!dots);
+  const { name = '', at, of } = place;
+  const fresh = toastLine.hidden || dots?.childElementCount !== of;
+  const text = fresh ? document.createElement('span') : toastLine.lastElementChild;
+  if (fresh) {
+    dots = document.createElement('span');
+    dots.className = 'dots';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(...Array.from({ length: of }, () => document.createElement('i')));
+  }
+  [...dots.children].forEach((dot, index) => dot.classList.toggle('here', index === at));
+  if (name) text.textContent = name;
+  if (fresh) showToast('place', dots, text);
+  else showToast('place');
 }
 
 // The top bar fades while unused so it covers less of the Mac's screen.
@@ -257,7 +421,7 @@ let nextClipboardId = 1;
 function onChannelMessage({ data }) {
   let message;
   try { message = JSON.parse(data); } catch { return; }
-  if (screens.handle(message) || mac.handle(message) || watching.handle(message)) return;
+  if (screens.handle(message) || mac.handle(message) || bell.handle(message)) return;
   if (message.t === 'clip' && clipboardRequests.has(message.id)) {
     clipboardRequests.get(message.id)(message);
     clipboardRequests.delete(message.id);
@@ -339,9 +503,10 @@ navigator.connection?.addEventListener?.('change', nudge);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return lock.noteHidden();
   lock.noteVisible();
+  returnedAt = performance.now();
   // Back after a long time away with the lock on: end the session; it asks for Face ID before reconnecting.
   if (lock.required && !lock.unlocked) {
-    show('Locked. Unlock to connect to your Mac.', false, { state: 'off' });
+    show('Unlock to connect to your Mac.', false, { state: 'off', word: 'Locked' });
     peer?.close();
   }
   stallReset = true;
@@ -360,10 +525,18 @@ async function deployedVersion() {
 }
 const loadedVersion = deployedVersion();
 async function reloadIfUpdated() {
+  // The saved copy opens the page, so that's what has to be renewed first; its answer comes as a message.
+  const worker = navigator.serviceWorker?.controller;
+  if (worker) return worker.postMessage('check');
   const [loaded, now] = await Promise.all([loadedVersion, deployedVersion()]);
   if (loaded && now && loaded !== now) location.reload();
 }
 setInterval(() => { if (!panel.hidden) reloadIfUpdated(); }, 5 * 60 * 1000);
+let returnedAt = performance.now();
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  // Never in the middle of using the Mac: only before the picture is up, or on coming back to the app.
+  if (data === 'updated' && !pairingNow && (!panel.hidden || performance.now() - returnedAt < 5000)) location.reload();
+});
 
 /** An error the user has to act on; the page stops retrying. */
 class Stop extends Error {}
@@ -413,8 +586,28 @@ function releasePicture() {
   if (!resuming) return;
   resuming = false;
   document.body.classList.remove('resuming');
-  held.hidden = resumingLine.hidden = true;
-  held.width = held.height = 0; // gives back the memory
+  resumingLine.hidden = true;
+  const put = () => {
+    if (resuming) return;
+    held.hidden = true;
+    held.width = held.height = 0; // gives back the memory
+  };
+  // The dimmed picture clears into the live one.
+  if (panel.hidden && held.animate) held.animate({ opacity: [1, 0] }, { duration: 220, easing: 'ease-out' }).finished.then(put, put);
+  else put();
+}
+
+/** The drawn Mac's screen grows into the place of the real picture. */
+function growInto() {
+  const drawn = document.querySelector('#art .screen').getBoundingClientRect();
+  const real = video.getBoundingClientRect();
+  if (!drawn.width || !video.videoWidth) return;
+  const scale = Math.min(real.width / video.videoWidth, real.height / video.videoHeight) * video.videoWidth / drawn.width;
+  const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
+  const [x, y] = middle(drawn);
+  const [toX, toY] = middle(real);
+  panel.style.transformOrigin = `${x}px ${y + panel.scrollTop}px`;
+  panel.style.setProperty('--into', `translate(${toX - x}px, ${toY - y}px) scale(${scale})`);
 }
 
 let leaving = null;
@@ -422,27 +615,36 @@ let leaving = null;
 function reveal() {
   releasePicture();
   trouble = null;
+  later.fetchAll();
   if (panel.hidden || leaving) return;
   topbar.hidden = false;
   wakeTopbar();
+  growInto();
   panel.classList.add('leaving');
   leaving = setTimeout(() => {
     leaving = null;
     panel.hidden = true;
     panel.classList.remove('leaving');
     if (!viewOnly && controls.enabled && localStorage.getItem('guide') !== 'seen') guide.open();
-  }, 320);
+    else if (knewFullBar && !localStorage.getItem('bar') && controls.enabled && matchMedia('(orientation: portrait)').matches) {
+      localStorage.setItem('bar', 'all');
+      toast('Swipe the keys down for a bigger picture', 'info');
+    }
+  }, 440);
 }
 
 /** The status words shared with the Mac app (apps/mac-agent/DESIGN.md), always shown with a symbol. */
+const NOT_PAIRED = 'Not paired';
+const steps = document.querySelector('#steps');
 const STATE_WORDS = { ready: 'Ready', connecting: 'Connecting…', connected: 'Connected', off: 'Off', attention: 'Needs attention' };
 
 /** Shows a message. `offerScan` adds the Scan Pairing Code button, for any time the phone isn't connected.
     `state` picks the status word: still working means Connecting…, otherwise the person has something to do.
-    `now` shows it even while the last picture is being held for a quick reconnect. */
-function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention', now = !!trouble } = {}) {
+    `word` says it more exactly than the state's own word. `now` shows it even while the last picture is being held for a
+    quick reconnect. */
+function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'connecting' : 'attention', word = STATE_WORDS[state], now = !!trouble } = {}) {
   if (resuming && state === 'connecting' && !now) {
-    heldMessage = [message, offerScan, { busy, state }];
+    heldMessage = [message, offerScan, { busy, state, word }];
     return;
   }
   // Nothing to hold on to any more: put the key bar and zoom away too.
@@ -453,7 +655,9 @@ function show(message, offerScan = false, { busy = !offerScan, state = busy ? 'c
   panel.classList.remove('leaving');
   panel.hidden = false;
   panel.dataset.state = state;
-  stateWord.textContent = STATE_WORDS[state];
+  stateWord.textContent = panel.dataset.word = word;
+  // The first time, what to do comes as steps instead of a sentence.
+  steps.hidden = !(status.hidden = word === NOT_PAIRED);
   pairCodeLine.hidden = true;
   statsLine.hidden = true;
   topbar.hidden = true;
@@ -575,7 +779,11 @@ async function session(pairing) {
     viewOnly = false;
     connection = peer = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...turnServers(offer.ice)] });
     connection.ondatachannel = ({ channel }) => {
-      if (channel.label === 'files') return files.attach(channel);
+      if (channel.label === 'files') {
+        filesChannel = channel;
+        filesButton.hidden = false;
+        return files.now?.attach(channel);
+      }
       controls.attach(channel);
       screens.attach(channel);
       inputChannel = channel;
@@ -614,7 +822,9 @@ async function session(pairing) {
   } finally {
     if (!stopped && !endedByMac) holdPicture();
     controls.detach({ hold: resuming });
-    files.detach();
+    filesChannel = null;
+    filesButton.hidden = true;
+    files.now?.detach();
     screens.detach();
     mac.detach();
     sound.attach(null);
@@ -804,7 +1014,8 @@ async function main() {
   const pairing = await loadPairing();
   await macs.use(pairing ?? null);
   if (!pairing) {
-    show(macs.others ? 'Choose a Mac, or pair a new one.' : 'Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true, { state: 'off' });
+    show(macs.others ? 'Choose a Mac, or pair a new one.' : 'Open MacRemote on your Mac, click Pair a Phone, then scan the code.', true,
+      { state: 'off', word: macs.others ? 'Not connected' : NOT_PAIRED });
     return;
   }
   let failures = 0;
@@ -830,15 +1041,15 @@ async function main() {
       // The Mac's owner removed this phone: the old pairing can never work again, so go straight to scanning.
       await forgetPairing(pairing.macId);
       await macs.use(null);
-      files.close();
+      files.now?.close();
       screens.detach();
       show('Your Mac removed this phone. To connect again, click Pair a Phone on your Mac and scan the code.', true);
       return;
     }
     if (stopped || endedByMac) {
-      files.close();
+      files.now?.close();
       screens.detach();
-      show(stopped ? 'You disconnected from your Mac.' : endMessage(), false, { busy: false, state: 'off' });
+      show(stopped ? 'You disconnected from your Mac.' : endMessage(), false, { busy: false, state: 'off', word: stopped ? 'Disconnected' : undefined });
       button.textContent = 'Connect';
       button.hidden = false;
       return;
@@ -862,7 +1073,7 @@ addEventListener('pagehide', () => {
   room?.send({ t: 'bye' });
 });
 
-// An offline copy of the page, so it opens at once and can say what's wrong when there's no network.
+// A saved copy of the page, so it opens at once on any network, or none.
 navigator.serviceWorker?.register('/sw.js').catch(() => {});
 
 main();

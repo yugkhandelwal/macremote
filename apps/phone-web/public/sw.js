@@ -1,23 +1,102 @@
-// Keeps a copy of the page so the Home Screen app opens without a network and can say what's wrong.
-// Network first: a fresh copy always wins, so updates arrive as before; the saved copy is only a fallback, used
-// when there's no network or the page itself takes more than a few seconds. A page opened from the saved copy gets
-// all its other files from there too, so two versions never mix.
+// Keeps a copy of the page on the phone, so the app opens at once on any network, or none.
+// The copy always answers first. Every opening also asks the relay for its version; when that's a new one, the whole
+// copy is renewed in one go, so two versions never mix, and the page is told it can reload.
 
-const CACHE = 'macremote-shell';
-const PAGE_TIMEOUT_MS = 4000;
-/** Open pages that came from the saved copy. */
-const fromCache = new Set();
+const COPY = 'macremote-copy-';
+/** The copy in use, and the one before it for pages still open on it. */
+const KEPT = 2;
 const SHELL = [
-  '/', '/viewer.css', '/viewer.js', '/input.js', '/identity.js', '/relay.js', '/scan.js', '/files.js', '/screens.js',
-  '/sheet.js', '/quality.js', '/mac.js', '/desktops.js', '/view.js', '/watch.js', '/actions.js', '/sound.js', '/sound-worklet.js', '/macs.js', '/sha256.js', '/lock.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'
+  '/', '/viewer.css', '/pages.css', '/viewer.js', '/input.js', '/identity.js', '/relay.js', '/scan.js', '/files.js', '/screens.js',
+  '/sheet.js', '/motion.js', '/quality.js', '/mac.js', '/levels.js', '/desktops.js', '/view.js', '/watch.js', '/actions.js', '/later.js', '/bell.js', '/curtain.js', '/sound.js', '/sound-worklet.js', '/macs.js', '/sha256.js', '/lock.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'
 ];
 
+const WHOLE = '/whole';
+/** The whole saved copies, newest first. Their names carry the time and the version. Each is marked at the end, so one
+    that was interrupted doesn't count. */
+async function copies() {
+  const whole = [];
+  for (const name of (await caches.keys()).filter(key => key.startsWith(COPY)).sort().reverse()) {
+    if (await (await caches.open(name)).match(WHOLE)) whole.push(name);
+  }
+  return whole;
+}
+const versionOf = name => name.slice(COPY.length).split('.').slice(1).join('.');
+
+async function deployed() {
+  const reply = await fetch('/version', { cache: 'no-store' });
+  if (!reply.ok) throw new Error('No version');
+  return (await reply.json()).version;
+}
+
+const tagOf = reply => reply.headers.get('etag')?.replace(/^W\//, '');
+/** True when every file in a copy is still what the relay serves. Unchanged files aren't sent again. */
+async function isCurrent(copy) {
+  const same = await Promise.all(SHELL.map(async path => {
+    const reply = await fetch(path, { cache: 'no-cache' });
+    if (!reply.ok) throw new Error(`No ${path}`);
+    return tagOf(reply) === tagOf(await copy.match(path));
+  }));
+  return same.every(Boolean);
+}
+
+/** Just after a deployment, the relay can name the new version while some of its files are still the old ones. So a copy
+    is compared once more when the deployment has had time to settle. */
+const SETTLED_MS = 60000;
+const CHECKED = '/checked';
+async function needsRenewing(name, version) {
+  if (!name || versionOf(name) !== version) return true;
+  const copy = await caches.open(name);
+  if (Date.now() - Number(name.slice(COPY.length).split('.')[0]) < SETTLED_MS || await copy.match(CHECKED)) return false;
+  if (!await isCurrent(copy)) return true;
+  await copy.put(CHECKED, new Response());
+  return false;
+}
+
+/** Saves a complete copy if the relay has another version. Returns true if it did. */
+async function renew() {
+  const version = await deployed();
+  const [newest] = await copies();
+  if (!await needsRenewing(newest, version)) return false;
+  const name = `${COPY}${Date.now()}.${version}`;
+  const copy = await caches.open(name);
+  const save = async path => {
+    const reply = await fetch(path, { cache: 'no-cache' });
+    if (!reply.ok) throw new Error(`No ${path}`);
+    await copy.put(path, reply);
+  };
+  try {
+    await Promise.all(SHELL.map(save));
+    // Changed meanwhile: some files may be newer than others. The next check starts over.
+    if (await deployed() !== version || !await isCurrent(copy)) throw new Error('Changed');
+    await copy.put(WHOLE, new Response());
+  } catch (error) {
+    await caches.delete(name);
+    throw error;
+  }
+  const kept = (await copies()).slice(0, KEPT);
+  for (const old of await caches.keys()) if (!kept.includes(old)) await caches.delete(old);
+  return !!newest;
+}
+
+/** Which copy each open page came from: it gets the rest of its files from there too. */
+const openedFrom = new Map();
+let renewing = null;
+function check() {
+  return renewing ??= renew().then(async updated => {
+    if (updated) for (const page of await self.clients.matchAll({ type: 'window' })) page.postMessage('updated');
+  }).catch(() => {}).finally(() => { renewing = null; });
+}
+
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(renew().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'check') event.waitUntil(check());
 });
 
 // Tell Me When: the Mac sends these itself, encrypted for this phone.
@@ -40,25 +119,13 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/ws/') || url.pathname === '/version') return;
   const opening = event.request.mode === 'navigate';
+  if (opening) event.waitUntil(check());
   event.respondWith((async () => {
-    const saved = async () => await caches.match(event.request, { ignoreSearch: true })
-      ?? (opening ? await caches.match('/') : undefined);
-    if (!opening && fromCache.has(event.clientId)) {
-      const copy = await saved();
-      if (copy) return copy;
-    }
-    try {
-      const response = await fetch(event.request, opening ? { signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) } : undefined);
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(url.pathname === '/index.html' ? '/' : event.request, copy)).catch(() => {});
-      }
-      return response;
-    } catch (error) {
-      const copy = await saved();
-      if (!copy) throw error;
-      if (opening && event.resultingClientId) fromCache.add(event.resultingClientId);
-      return copy;
-    }
+    let name = openedFrom.get(event.clientId);
+    if (opening || !name) [name] = await copies();
+    if (!name) return fetch(event.request);
+    if (opening && event.resultingClientId) openedFrom.set(event.resultingClientId, name);
+    const saved = await (await caches.open(name)).match(opening ? '/' : event.request, { ignoreSearch: true });
+    return saved ?? fetch(event.request);
   })());
 });

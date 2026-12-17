@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F5F6F9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101218" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F4F5F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0E1013" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,9 +15,46 @@
   <title>MacRemote</title>
   <link rel="stylesheet" href="/viewer.css">
   <script type="module" src="/viewer.js"></script>
+  <link rel="modulepreload" href="/input.js">
+  <link rel="modulepreload" href="/identity.js">
+  <link rel="modulepreload" href="/sheet.js">
+  <link rel="modulepreload" href="/motion.js">
+  <link rel="modulepreload" href="/mac.js">
+  <link rel="modulepreload" href="/levels.js">
+  <link rel="modulepreload" href="/relay.js">
+  <link rel="modulepreload" href="/screens.js">
+  <link rel="modulepreload" href="/desktops.js">
+  <link rel="modulepreload" href="/later.js">
+  <link rel="modulepreload" href="/bell.js">
+  <link rel="modulepreload" href="/curtain.js">
+  <link rel="modulepreload" href="/sound.js">
+  <link rel="modulepreload" href="/macs.js">
+  <link rel="modulepreload" href="/lock.js">
+  <link rel="modulepreload" href="/scan.js">
+  <link rel="modulepreload" href="/quality.js">
 </head>
 <body>
   <svg class="sprite" aria-hidden="true">
+    <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.8"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M6 4.500 18.500 11l-5.400 1.900-2 5.600z"/></symbol>
+    <symbol id="i-cmd" viewBox="0 0 24 24"><path d="M9 9h6v6H9zM9 9H6.750A2.250 2.250 0 1 1 9 6.750zM15 9V6.750A2.250 2.250 0 1 1 17.250 9zM15 15h2.250A2.250 2.250 0 1 1 15 17.250zM9 15v2.250A2.250 2.250 0 1 1 6.750 15z"/></symbol>
+    <symbol id="i-shift" viewBox="0 0 24 24"><path d="M12 4.500 4.500 12H8.500v6.500h7V12h4z"/></symbol>
+    <symbol id="i-opt" viewBox="0 0 24 24"><path d="M4 6.500h4.500l6.500 11h5M14 6.500h6"/></symbol>
+    <symbol id="i-ctrl" viewBox="0 0 24 24"><path d="m6.500 12.500 5.500-5.500 5.500 5.500"/></symbol>
+    <symbol id="i-delete" viewBox="0 0 24 24"><path d="M9 6h9.500A2 2 0 0 1 20.500 8v8a2 2 0 0 1-2 2H9l-5.500-6zM11.500 9.800l4.400 4.400m0-4.400-4.400 4.400"/></symbol>
+    <symbol id="i-return" viewBox="0 0 24 24"><path d="M19 6v5a2.500 2.500 0 0 1-2.500 2.500H5.500M9 9.500l-4 4 4 4"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5m5-5-5 5 5 5"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM16 9.500l5 5m0-5-5 5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M4.500 6v12l8-6zM16 6v12M20 6v12" fill="currentColor"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M4.500 6v12l7-6zM12 6v12l7-6zM20.500 6.500v11" fill="currentColor"/></symbol>
+    <symbol id="i-previous" viewBox="0 0 24 24"><path d="M19.500 6v12l-7-6zM12 6v12l-7-6zM3.500 6.500v11" fill="currentColor"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.500v8M7.300 6.400a7.500 7.500 0 1 0 9.400 0"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7.500h8.500M18 7.500h2M4 16.500h2M11.500 16.500H20"/><circle cx="15.250" cy="7.500" r="2.750"/><circle cx="8.750" cy="16.500" r="2.750"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="12" rx="2.5"/><path d="M15.5 5.5A2.5 2.5 0 0 0 13 3.5H7A2.5 2.5 0 0 0 4.5 6v7A2.5 2.5 0 0 0 6 15.3"/></symbol>
     <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.5 5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-10A2.5 2.5 0 0 0 17 5h-1.5"/><rect x="8.5" y="3" width="7" height="4" rx="1.5"/><path d="M12 10.5v5.5m-2.5-2.5L12 16l2.5-2.5"/></symbol>
     <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/></symbol>
@@ -27,6 +64,7 @@
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1L19 9M19 4.5V9h-4.5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
     <symbol id="i-curtain" viewBox="0 0 24 24"><path d="M4 4l16 16M9.5 6.2A9.7 9.7 0 0 1 12 5.9c4.5 0 7.8 3.4 9 6.1a11.6 11.6 0 0 1-2.8 3.7M14.6 17.6a9.2 9.2 0 0 1-2.6.4c-4.5 0-7.8-3.3-9-6a11.8 11.8 0 0 1 3.4-4.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z"/></symbol>
     <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 15 12 8.5l3.5 6.5M9.8 13h4.4"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.3a2 2 0 0 1 1.5.7L11.5 7h7A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
@@ -34,6 +72,9 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a5.5 5.5 0 0 1-5.5 5.5c-2.2 0-3.6-.9-4.7-2.6l-2.5-4a1.4 1.4 0 0 1 2.3-1.6L9 13.5"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9.500a3.500 3.500 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.800"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14.500 6-6 6 6"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
@@ -56,35 +97,40 @@
       <canvas id="held" aria-hidden="true" hidden></canvas>
     </div>
     <nav id="toolbar" aria-label="Mac controls" hidden>
-      <button data-action="menu" class="more" aria-label="Menu" aria-haspopup="dialog">•••</button>
-      <button data-action="keyboard" aria-pressed="false" aria-label="Keyboard">Type</button>
-      <button id="mode" aria-label="Pointer mode: Trackpad">Trackpad</button>
-      <button data-key="Escape">esc</button>
-      <button data-key="Tab">tab</button>
-      <button data-action="fn" aria-pressed="false" aria-label="Function keys">Fn</button>
-      <button data-mod="cmd" aria-pressed="false" aria-label="Command">⌘</button>
-      <button data-mod="shift" aria-pressed="false" aria-label="Shift">⇧</button>
-      <button data-mod="opt" aria-pressed="false" aria-label="Option">⌥</button>
-      <button data-mod="ctrl" aria-pressed="false" aria-label="Control">⌃</button>
-      <button id="desktops-key" aria-label="Desktops and windows" hidden><svg class="icon"><use href="#i-desktops"/></svg></button>
-      <button data-key="Backspace" class="wide" aria-label="Delete" data-repeat>⌫</button>
-      <button data-key="Enter" class="wide" aria-label="Return">⏎</button>
-      <button data-key="ArrowLeft" data-repeat aria-label="Left arrow">←</button>
-      <button data-key="ArrowUp" data-repeat aria-label="Up arrow">↑</button>
-      <button data-key="ArrowDown" data-repeat aria-label="Down arrow">↓</button>
-      <button data-key="ArrowRight" data-repeat aria-label="Right arrow">→</button>
-      <button class="fn-key" data-key="F1" hidden>F1</button>
-      <button class="fn-key" data-key="F2" hidden>F2</button>
-      <button class="fn-key" data-key="F3" hidden>F3</button>
-      <button class="fn-key" data-key="F4" hidden>F4</button>
-      <button class="fn-key" data-key="F5" hidden>F5</button>
-      <button class="fn-key" data-key="F6" hidden>F6</button>
-      <button class="fn-key" data-key="F7" hidden>F7</button>
-      <button class="fn-key" data-key="F8" hidden>F8</button>
-      <button class="fn-key" data-key="F9" hidden>F9</button>
-      <button class="fn-key" data-key="F10" hidden>F10</button>
-      <button class="fn-key" data-key="F11" hidden>F11</button>
-      <button class="fn-key" data-key="F12" hidden>F12</button>
+      <div class="keys" id="keys-main">
+        <button data-action="menu" aria-label="Menu" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-dots"/></svg></button>
+        <button data-action="keyboard" aria-pressed="false" aria-label="Keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg><span class="name">Type</span></button>
+        <button id="mode" aria-label="Pointer mode: Trackpad"><svg class="icon" aria-hidden="true"><use href="#i-cursor"/></svg><span class="name">Trackpad</span></button>
+        <button id="desktops-key" aria-label="Desktops and windows" hidden><svg class="icon" aria-hidden="true"><use href="#i-desktops"/></svg></button>
+        <button data-mod="cmd" aria-pressed="false" aria-label="Command"><svg class="icon" aria-hidden="true"><use href="#i-cmd"/></svg></button>
+        <button data-action="keys" id="all-keys" aria-expanded="false" aria-controls="keys-more" aria-label="All keys"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
+      </div>
+      <div class="keys" id="keys-more">
+        <button data-key="Escape">esc</button>
+        <button data-key="Tab">tab</button>
+        <button data-action="fn" aria-pressed="false" aria-label="Function keys">fn</button>
+        <button data-mod="shift" aria-pressed="false" aria-label="Shift"><svg class="icon" aria-hidden="true"><use href="#i-shift"/></svg></button>
+        <button data-mod="opt" aria-pressed="false" aria-label="Option"><svg class="icon" aria-hidden="true"><use href="#i-opt"/></svg></button>
+        <button data-mod="ctrl" aria-pressed="false" aria-label="Control"><svg class="icon" aria-hidden="true"><use href="#i-ctrl"/></svg></button>
+        <button data-key="Backspace" class="wide" aria-label="Delete" data-repeat><svg class="icon" aria-hidden="true"><use href="#i-delete"/></svg></button>
+        <button data-key="Enter" class="wide" aria-label="Return"><svg class="icon" aria-hidden="true"><use href="#i-return"/></svg></button>
+        <button data-key="ArrowLeft" data-repeat aria-label="Left arrow"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+        <button data-key="ArrowUp" data-repeat aria-label="Up arrow"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+        <button data-key="ArrowDown" data-repeat aria-label="Down arrow"><svg class="icon" aria-hidden="true"><use href="#i-arrow-down"/></svg></button>
+        <button data-key="ArrowRight" data-repeat aria-label="Right arrow"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        <button class="fn-key" data-key="F1" hidden>F1</button>
+        <button class="fn-key" data-key="F2" hidden>F2</button>
+        <button class="fn-key" data-key="F3" hidden>F3</button>
+        <button class="fn-key" data-key="F4" hidden>F4</button>
+        <button class="fn-key" data-key="F5" hidden>F5</button>
+        <button class="fn-key" data-key="F6" hidden>F6</button>
+        <button class="fn-key" data-key="F7" hidden>F7</button>
+        <button class="fn-key" data-key="F8" hidden>F8</button>
+        <button class="fn-key" data-key="F9" hidden>F9</button>
+        <button class="fn-key" data-key="F10" hidden>F10</button>
+        <button class="fn-key" data-key="F11" hidden>F11</button>
+        <button class="fn-key" data-key="F12" hidden>F12</button>
+      </div>
     </nav>
   </div>
   <textarea id="keyboard-input" aria-label="Type on the Mac" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
@@ -116,6 +162,11 @@
     <div class="message">
       <h1 id="state"><span class="spinner" aria-hidden="true"></span><span class="symbol" aria-hidden="true"></span><span id="state-word">Connecting…</span></h1>
       <p id="status" role="status">Loading…</p>
+      <ol id="steps" hidden>
+        <li><span><strong>Open MacRemote</strong> on your Mac</span></li>
+        <li><span>Click <strong>Pair a Phone</strong></span></li>
+        <li><span><strong>Scan the code</strong> with the button below</span></li>
+      </ol>
       <p id="pair-code" hidden><span class="label">Check that your Mac shows</span><span id="pair-digits"></span></p>
     </div>
     <div class="actions">
@@ -134,8 +185,9 @@
   <p id="stats" hidden></p>
   <div id="topbar" hidden>
     <button id="zoom-reset" hidden aria-label="Reset zoom">1×</button>
+    <button id="watching" hidden aria-label="Your Mac is watching. Stop or keep watching"><svg class="icon"><use href="#i-bell"/></svg></button>
     <span class="spacer"></span>
-    <button id="more" class="more" aria-label="Menu" aria-haspopup="dialog">•••</button>
+    <button id="more" aria-label="Menu" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-dots"/></svg></button>
   </div>
   <div id="ripples" aria-hidden="true"></div>
   <p id="resuming" role="status" hidden><span class="spinner" aria-hidden="true"></span>Reconnecting…</p>
@@ -144,94 +196,144 @@
     <header data-drag>
       <span class="grabber" aria-hidden="true"></span>
       <div class="who"><h2 id="menu-title">Your Mac</h2><p id="menu-detail">Connected</p></div>
-      <button id="menu-close" class="round" aria-label="Close menu"><svg class="icon"><use href="#i-close"/></svg></button>
+      <button id="menu-close" class="round" aria-label="Close control panel"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <div class="pair" id="clipboard" hidden>
-      <button id="copy"><svg class="icon"><use href="#i-copy"/></svg><span class="name">Copy from Mac</span><span class="detail">What's selected</span></button>
-      <button id="paste"><svg class="icon"><use href="#i-paste"/></svg><span class="name">Paste to Mac</span><span class="detail">What's copied</span></button>
+    <!-- One grid of four columns, as in a phone's control centre. -->
+    <div class="controls">
+      <div class="deck">
+        <div class="quick">
+          <div id="clipboard" hidden>
+            <button id="copy" aria-label="Copy what's selected on the Mac"><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></span><span class="name">Copy</span></button>
+            <button id="paste" aria-label="Paste what's copied on this phone"><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg></span><span class="name">Paste</span></button>
+          </div>
+          <button id="sound" role="switch" aria-checked="false" aria-label="Listen to your Mac on this phone" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-audio"/></svg></span><span class="name">Listen</span></button>
+          <button id="curtain" role="switch" aria-checked="false" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-curtain"/></svg></span><span class="name">Hide Screen</span></button>
+        </div>
+        <div id="levels" hidden>
+        <div data-level="brightness">
+          <div class="level" data-own-drag hidden><i></i><b class="amount" aria-hidden="true"></b><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><input type="range" min="0" max="100" aria-label="Brightness" aria-orientation="vertical"></div>
+          <div class="steps" role="group" aria-label="Brightness">
+            <button data-media="brightness-up" aria-label="Brightness up"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
+            <button data-media="brightness-down" aria-label="Brightness down"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+          </div>
+        </div>
+        <div data-level="volume">
+          <div class="level" data-own-drag hidden><i></i><b class="amount" aria-hidden="true"></b><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg><input type="range" min="0" max="100" aria-label="Volume" aria-orientation="vertical"></div>
+          <div class="steps" role="group" aria-label="Volume">
+            <button data-media="volume-up" aria-label="Volume up"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
+            <button data-media="volume-down" aria-label="Volume down"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div id="media" role="group" aria-label="Sound and music" hidden>
+        <div class="player">
+        <button data-media="previous" aria-label="Previous track"><svg class="icon" aria-hidden="true"><use href="#i-previous"/></svg></button>
+        <button data-media="play" aria-label="Play or pause"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+        <button data-media="next" aria-label="Next track"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+        <button data-media="mute" aria-pressed="false" aria-label="Mute"><svg class="icon" aria-hidden="true"><use href="#i-muted"/></svg></button>
+      </div>
     </div>
-    <div id="media" class="tiles" role="group" aria-label="Mac sound, brightness and music" hidden>
-      <button data-media="volume-down" aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="stroke" d="M16.5 12h4"/></svg><span>Vol −</span></button>
-      <button data-media="mute" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="stroke" d="m16 9 5 6m0-6-5 6"/></svg><span>Mute</span></button>
-      <button data-media="volume-up" aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="stroke" d="M16.5 12h5M19 9.5v5"/></svg><span>Vol +</span></button>
-      <button data-media="brightness-down" aria-label="Brightness down"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path class="stroke" d="M12 4.5v1.5M12 18v1.5M4.5 12H6M18 12h1.5"/></svg><span>Dim</span></button>
-      <button data-media="brightness-up" aria-label="Brightness up"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path class="stroke" d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Bright</span></button>
-      <button data-media="previous" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg><span>Back</span></button>
-      <button data-media="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M4 5v14l9-7zM15 5h2.5v14H15zM19.5 5H22v14h-2.5z"/></svg><span>Play</span></button>
-      <button data-media="next" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg><span>Next</span></button>
-    </div>
-    <div class="menu-group">
-      <button id="screens" hidden><svg class="icon"><use href="#i-display"/></svg><span class="name">Screen &amp; Picture</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="desktops" hidden><svg class="icon"><use href="#i-desktops"/></svg><span class="name">Desktops &amp; Windows</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="view" hidden><svg class="icon"><use href="#i-phone-view"/></svg><span class="name">Phone View</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="files" hidden><svg class="icon"><use href="#i-folder"/></svg><span class="name">Files</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="watch" hidden><svg class="icon"><use href="#i-bell"/></svg><span class="name">Tell Me When</span><span class="state" id="watch-state" hidden>On</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="actions" hidden><svg class="icon"><use href="#i-bolt"/></svg><span class="name">Open &amp; Run</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-    </div>
-    <div class="menu-group">
-      <button id="toggle-keys" role="switch" aria-checked="true" hidden><svg class="icon"><use href="#i-keys"/></svg><span class="name">Key bar</span><span class="switch" aria-hidden="true"></span></button>
-      <button id="sound" role="switch" aria-checked="false" hidden><svg class="icon"><use href="#i-audio"/></svg><span class="name">Mac Sound</span><span class="switch" aria-hidden="true"></span></button>
-      <button id="curtain" role="switch" aria-checked="false" hidden><svg class="icon"><use href="#i-curtain"/></svg><span class="name">Privacy Curtain</span><span class="switch" aria-hidden="true"></span></button>
-      <button id="lock" role="switch" aria-checked="false"><svg class="icon"><use href="#i-lock"/></svg><span class="name">Face ID to connect</span><span class="switch" aria-hidden="true"></span></button>
-    </div>
-    <div class="menu-group">
-      <button id="macs"><svg class="icon"><use href="#i-display"/></svg><span class="name">Switch Mac</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
-      <button id="lock-mac" hidden><svg class="icon"><use href="#i-lock"/></svg><span class="name">Lock Mac</span></button>
-      <button id="disconnect" class="danger"><span class="name">Disconnect</span></button>
+    <div class="controls">
+      <div id="pages">
+        <button id="desktops" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-desktops"/></svg></span><span class="name">Desktops</span></button>
+        <button id="actions" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-apps"/></svg></span><span class="name">Open &amp; Run</span></button>
+        <button id="files" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="name">Files</span></button>
+        <button id="view" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-phone-view"/></svg></span><span class="name">Phone View</span></button>
+        <button id="watch" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="name">Tell Me When</span><span class="state" id="watch-state" hidden>On</span></button>
+        <button id="screens" data-page hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-display"/></svg></span><span class="name">Display</span></button>
+        <button id="settings" data-page><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="name">Settings</span></button>
+        <button id="lock-mac" hidden><span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="name">Lock Mac</span></button>
+      </div>
+      <button id="disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="name">Disconnect</span></button>
     </div>
   </section>
-  <section id="screens-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Choose what your Mac shows" hidden>
+  <section id="settings-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Settings" hidden>
     <header data-drag>
-      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
-      <h2>Screen &amp; Picture</h2>
-      <button id="screens-close">Done</button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back to control panel"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Settings</h2>
+      <button id="settings-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <p id="screens-note" role="status" hidden></p>
+    <div class="menu-group">
+      <label hidden><svg class="icon"><use href="#i-keys"/></svg><span class="name">Key bar</span><input id="toggle-keys" type="checkbox" switch checked></label>
+      <label><svg class="icon"><use href="#i-lock"/></svg><span class="name">Face ID to connect</span><input id="lock" type="checkbox" switch></label>
+    </div>
+    <p class="note" id="lock-note">With Face ID on, this phone asks for it before it connects to your Mac.</p>
+    <div class="menu-group">
+      <button id="macs"><svg class="icon"><use href="#i-display"/></svg><span class="name">Your Macs</span><span class="state" id="mac-now"></span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
+      <button id="gestures"><svg class="icon"><use href="#i-hand"/></svg><span class="name">Gestures and keys</span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
+    </div>
+  </section>
+  <section id="screens-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Display" hidden>
+    <header data-drag>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Display</h2>
+      <button id="screens-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+    </header>
     <div id="screens-list"></div>
-    <h3>Picture</h3>
+    <p id="screens-note" role="status" hidden></p>
+    <h3>Sharpness</h3>
     <ul class="choices" id="quality">
       <li><button class="entry" data-quality="auto" aria-pressed="true"><span class="name">Automatic</span><span class="detail" id="quality-now">Sharp, or Fast while the network struggles.</span></button></li>
       <li><button class="entry" data-quality="sharp" aria-pressed="false"><span class="name">Sharp</span><span class="detail">Every pixel. Best on Wi-Fi.</span></button></li>
       <li><button class="entry" data-quality="fast" aria-pressed="false"><span class="name">Fast</span><span class="detail">Less detail, less delay. Best on mobile data.</span></button></li>
     </ul>
   </section>
-  <section id="view-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Phone View" hidden>
+  <section id="view-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Phone View" hidden>
     <header data-drag>
-      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <div class="who"><h2 id="view-title">Phone View</h2><p id="view-app">The window in front on your Mac</p></div>
-      <button id="view-close" class="primary">Done</button>
+      <button id="view-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <p id="view-note" class="note" role="status" hidden></p>
+    <div class="finder">
     <div id="view-parts" class="segments" role="group" aria-label="Part of the window" hidden></div>
     <label class="search" id="view-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="view-filter" type="search" placeholder="Find in this window" aria-label="Find in this window" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    </div>
+    <p id="view-note" class="note" role="status" hidden></p>
     <div id="view-items"></div>
   </section>
   <section id="macs-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Your Macs" hidden>
     <header data-drag>
-      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Your Macs</h2>
-      <button id="macs-close" class="primary">Done</button>
+      <button id="macs-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <ul id="macs-list" class="choices"></ul>
-    <ul class="choices plain"><li><button id="macs-add" class="entry"><span class="name">Pair Another Mac</span><span class="detail">Scan the code MacRemote shows on that Mac</span></button></li></ul>
+    <ul class="choices plain"><li><button id="macs-add" class="entry"><svg class="icon"><use href="#i-plus"/></svg><span class="name">Pair Another Mac</span><span class="detail">Scan the code MacRemote shows on that Mac</span></button></li></ul>
   </section>
   <section id="actions-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Open and run" hidden>
     <header data-drag>
-      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Open &amp; Run</h2>
-      <button id="actions-close" class="primary">Done</button>
+      <button id="actions-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <label class="search" id="actions-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="actions-filter" type="search" placeholder="Apps and Shortcuts" aria-label="Filter apps and Shortcuts" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
-    <p id="actions-note" class="note" role="status" hidden></p>
+    <div class="finder">
+    <label class="search" id="actions-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="actions-filter" type="search" placeholder="Search apps and Shortcuts" aria-label="Search apps and Shortcuts" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+    <div id="actions-tabs" class="segments" role="group" aria-label="Show" hidden>
+      <button data-kind="app" aria-pressed="true">Apps</button>
+      <button data-kind="shortcut" aria-pressed="false">Shortcuts</button>
+    </div>
+    <p id="actions-note" class="note" role="alert" hidden></p>
+    </div>
+    <div id="actions-letters" data-own-drag aria-hidden="true" hidden></div>
     <div id="actions-list"></div>
   </section>
   <section id="watch-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Tell Me When" hidden>
     <header data-drag>
-      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Tell Me When</h2>
-      <button id="watch-close">Done</button>
+      <button id="watch-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <div id="watch-stage">
+    <div id="watch-stage" data-own-drag>
       <div id="watch-shot">
         <canvas id="watch-picture" aria-hidden="true"></canvas>
         <i class="dim top"></i><i class="dim bottom"></i><i class="dim left"></i><i class="dim right"></i>
@@ -242,7 +344,8 @@
     </div>
     <div id="watch-panel">
       <div class="watch-what"><p id="watch-help">Drag over the part to watch. Move it, or pull a corner to fit.</p><button id="watch-whole" disabled>Whole picture</button></div>
-      <div id="watch-goal" class="segments" role="group" aria-label="Tell me when">
+      <h3 id="watch-when">Tell me when</h3>
+      <div id="watch-goal" class="segments" role="group" aria-labelledby="watch-when">
         <button data-goal="change" aria-pressed="true">It changes</button>
         <button data-goal="still" aria-pressed="false">It stops changing</button>
       </div>
@@ -252,35 +355,40 @@
   </section>
   <section id="desktops-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Desktops and windows" hidden>
     <header data-drag>
-      <button class="round" data-back aria-label="Back to menu"><svg class="icon"><use href="#i-back"/></svg></button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2>Desktops &amp; Windows</h2>
-      <button id="desktops-close" class="primary">Done</button>
+      <button id="desktops-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <p id="desktops-note" class="note" role="status" hidden></p>
     <ul id="desktops-maps" aria-label="Desktops and full-screen apps"></ul>
-    <p class="note">Or swipe left or right on the picture with three fingers.</p>
+    <p class="note" id="desktops-hint" hidden>Or swipe left or right on the picture with three fingers.</p>
     <div id="desktops-windows"></div>
   </section>
   <section id="files-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Files on your Mac" hidden>
     <header data-drag>
+      <span class="grabber" aria-hidden="true"></span>
       <button id="files-back" class="round" aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <h2 id="files-title">Files</h2>
       <button id="files-upload" hidden>Upload</button>
-      <button id="files-close">Done</button>
+      <button id="files-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <nav id="files-path" aria-label="Folder path" hidden></nav>
     <p id="files-warning" role="note" hidden><svg class="icon"><use href="#i-warning"/></svg><span>Your whole Mac is shared. Anything you open, download or upload here is real; take care when replacing files.</span></p>
     <ul id="transfers" aria-label="Transfers" hidden></ul>
-    <label id="files-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="files-filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    <div class="finder"><label id="files-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="files-filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label></div>
     <p id="files-note" role="status" hidden></p>
+    <div id="files-problem"></div>
     <ul id="files-list"></ul>
     <div id="files-end" aria-hidden="true"></div>
     <input id="files-pick" type="file" multiple hidden>
   </section>
-  <section id="guide" class="sheet" role="dialog" aria-modal="true" aria-label="Gestures" hidden>
+  <section id="guide" class="sheet" role="dialog" aria-modal="true" aria-label="Gestures and keys" hidden>
     <header data-drag>
-      <h2>Gestures</h2>
-      <button id="guide-close">Done</button>
+      <span class="grabber" aria-hidden="true"></span>
+      <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Gestures and keys</h2>
+      <button id="guide-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <ul class="gestures">
       <li><span class="fingers one" aria-hidden="true"></span><span class="name">Tap</span><span class="detail">Click</span></li>
@@ -293,7 +401,7 @@
     <h3>Pointer</h3>
     <p class="note"><strong>Trackpad</strong> moves the Mac's pointer as you slide, like a laptop's trackpad. <strong>Touch</strong> clicks exactly where you tap. Switch with the button in the key bar.</p>
     <h3>Keys</h3>
-    <p class="note">Tap ⌘, ⇧, ⌥ or ⌃ to use it for the next key or click. Double-tap to keep it on. Hold an arrow or ⌫ to repeat it.</p>
+    <p class="note">Tap ⌘, ⇧, ⌥ or ⌃ to use it for the next key or click. Double-tap to keep it on. Hold an arrow or ⌫ to repeat it. Swipe the key bar up for all keys, down for a bigger picture.</p>
   </section>
   <div id="ask-backdrop" class="backdrop" hidden></div>
   <section id="ask" class="drawer" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-detail" hidden>

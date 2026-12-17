@@ -1,7 +1,7 @@
 // Phone View: the controls of the window in front on the Mac, drawn at this phone's size.
 // The Mac reads them through Accessibility (PhoneView.swift) and does what's tapped here.
 
-import { createSheet, icon } from './sheet.js';
+import { createSheet, icon, showContent, showProblem, showWaiting } from './sheet.js';
 
 const REFRESH_MS = 1500;
 const SETTLE_MS = 350; // Most apps have redrawn this long after a press.
@@ -40,7 +40,6 @@ const FOLD_FROM = 8;
 const FOLD_TO = 6;
 
 export function createView({ mac }) {
-  const button = document.querySelector('#view');
   const title = document.querySelector('#view-title');
   const app = document.querySelector('#view-app');
   const note = document.querySelector('#view-note');
@@ -55,6 +54,9 @@ export function createView({ mac }) {
   let generation = null;
   let timer = null;
   let reading = false;
+  /** Presses the Mac hasn't answered yet. Their buttons show progress until the window has been read again. */
+  let pressing = 0;
+  let failure = '';
   const sheet = createSheet(document.querySelector('#view-sheet'), { onClosed: stop });
 
   function stop() {
@@ -78,27 +80,32 @@ export function createView({ mac }) {
         const view = await mac.ask('view', { quiet, ...(generation !== null && { g: generation }) });
         if (sheet.isOpen && !view.same) draw(view);
       }
+      failure = '';
     } catch (error) {
       generation = null;
-      box.replaceChildren();
       partsBar.hidden = search.hidden = true;
-      say(error.message);
+      say('');
+      // It keeps trying by itself, so the same trouble isn't drawn again.
+      if (failure !== error.message) showProblem(box, failure = error.message, 'Try Again', () => read(), 'warning');
     } finally {
       reading = false;
+      if (!pressing) for (const pressed of box.querySelectorAll('[aria-busy]')) pressed.removeAttribute('aria-busy');
       if (sheet.isOpen) timer = setTimeout(() => read({ quiet: true }), REFRESH_MS);
     }
   }
 
   async function act(item, control, text) {
     control.setAttribute('aria-busy', 'true');
+    pressing++;
     try {
       await mac.ask('view-do', { g: generation, i: item.i, ...(text !== undefined && { v: text }) });
       say('');
     } catch (error) {
       say(error.message);
       note.scrollIntoView({ block: 'nearest' });
+      control.removeAttribute('aria-busy');
     }
-    control.removeAttribute('aria-busy');
+    pressing--;
     clearTimeout(timer);
     timer = setTimeout(read, SETTLE_MS);
   }
@@ -211,7 +218,7 @@ export function createView({ mac }) {
     const items = words ? all.filter(item => item.k !== 'section' && `${item.n} ${item.v ?? ''}`.toLocaleLowerCase().includes(words)) : all;
     const headings = all.filter(item => item.k === 'section' && item.n).length > 1;
     if (shown.length) say(words && !items.length ? `Nothing matches “${filter.value.trim()}”.` : '');
-    box.replaceChildren(...arrange(items).flatMap(({ kind, items }) => {
+    showContent(box, ...arrange(items).flatMap(({ kind, items }) => {
       const [first] = items;
       if (kind === 'section') return headings && first.n ? [element('h3', first.n)] : [];
       if (kind === 'heading') return [element('h4', first.n)];
@@ -231,7 +238,6 @@ export function createView({ mac }) {
     generation = view.g;
     title.textContent = view.title || view.app;
     app.textContent = view.app;
-    say(view.items.length ? '' : 'This window doesn’t describe its controls. Use the picture instead.');
     const scroll = sheet.element.scrollTop;
     if (moved) {
       part = 'content';
@@ -239,23 +245,26 @@ export function createView({ mac }) {
       unfolded.clear();
     }
     shown = view.items;
+    say('');
     render();
+    if (!shown.length) showProblem(box, 'This window doesn’t describe its controls. Use the picture instead.', 'Show the Picture', sheet.close, 'window');
     sheet.element.scrollTop = moved ? 0 : scroll;
   }
 
-  button.addEventListener('click', () => {
-    title.textContent = 'Phone View';
-    app.textContent = 'The window in front on your Mac';
-    box.replaceChildren();
-    partsBar.hidden = search.hidden = true;
-    say('Reading the window…');
-    sheet.open();
-    read();
-  });
   document.querySelector('#view-close').addEventListener('click', sheet.close);
 
-  mac.onChange(() => {
-    button.hidden = !mac.can('view');
-    if (button.hidden) sheet.close();
-  });
+  mac.onChange(() => { if (!mac.can('view')) sheet.close(); });
+
+  return {
+    open() {
+      title.textContent = 'Phone View';
+      app.textContent = 'The window in front on your Mac';
+      failure = '';
+      showWaiting(box, 4);
+      partsBar.hidden = search.hidden = true;
+      say('');
+      sheet.open();
+      read();
+    }
+  };
 }

@@ -12,7 +12,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 </p>
 
 <p align="center">
-  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.0 for Mac</b></a>
+  <a href="https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg"><b>Download MacRemote 0.9.1 for Mac</b></a>
   &nbsp;·&nbsp; macOS 15 or later · Apple silicon and Intel · about 15 MB
   <br>
   <a href="https://github.com/yugkhandelwal/macremote/releases">All versions and release notes</a>
@@ -32,7 +32,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 | **Phone View** | The buttons, lists and fields of the window in front, redrawn at phone size, so you don't have to zoom. |
 | **Tell Me When** | Mark part of the screen and put the phone away. It gets a notification when that part changes, or stops changing. |
 | **Privacy Curtain** | Cover the Mac's own display while you work from the phone. The Mac locks when you disconnect. |
-| **Open and run** | Open an app, run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
+| **Open and run** | All your Mac's apps in a drawer, like on a phone: recent ones first, then A to Z, with search. Run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
 | **Use it from anywhere** | Home Wi-Fi or mobile data. The Mac connects out to your relay, so there's nothing to open on your router. |
 | **Stay in control** | Only phones you pair and approve can connect, as **view only** or with **control**. Sessions end after a period without use, and an activity log records every connection. |
 
@@ -42,14 +42,14 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
   <img src="docs/images/phone-tour.png" width="820" alt="Three iPhone screens: pairing, choosing a display or window, and browsing shared files">
 </p>
 
-The phone app is a web page you add to your Home Screen, so there's no App Store install. It follows the phone's light or dark setting and uses the same colours and status words as the Mac app. Turn the phone sideways for the full picture, with the keys in a rail at the side:
+The phone app is a web page you add to your Home Screen, so there's no App Store install. It opens from a copy saved on the phone, so it starts at once on a slow network, and it uses the same colours and status words as the Mac app. Turn the phone sideways for the full picture, with the keys in a rail at the side:
 
 <p align="center">
   <img src="docs/images/phone-control.png" width="720" alt="The phone in landscape showing the Mac's desktop, with the key rail on the right">
 </p>
 
-- **••• menu:** volume, brightness and music; Copy and Paste; Screen & Picture (display, window, and Automatic, Sharp or Fast); Files; hide the key bar; Face ID lock; Disconnect.
-- **Several Macs:** pair one phone with more than one Mac that uses the same relay, and switch between them in the menu.
+- **••• control panel:** volume and brightness sliders, music, Copy and Paste, every feature, Lock and Disconnect, with the Mac still in view above it. Hiding the key bar, the Face ID lock and your Macs are in its **Settings**.
+- **Several Macs:** pair one phone with more than one Mac that uses the same relay, and switch between them in ••• → Settings → Your Macs.
 - **Key bar:** Type opens the keyboard. Trackpad switches between moving the pointer and tapping where you point. Modifier keys stay pressed for the next key or click.
 - **Reconnects by itself:** when you switch from Wi-Fi to mobile data, or come back to the app.
 - **Updates itself:** the app reloads when a new version of the phone page is deployed.
@@ -106,7 +106,9 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 | File | Version | For |
 | --- | --- | --- |
-| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.0 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+| [**MacRemote.dmg**](https://github.com/yugkhandelwal/macremote/releases/latest/download/MacRemote.dmg) | 0.9.1 | macOS 15 Sequoia or later, Apple silicon and Intel (universal) |
+
+**New in 0.9.1:** Desktops & Windows, to move between desktops and full-screen apps with a tap or a three-finger swipe; Mac Sound that keeps up on mobile data; and a new Tell Me When page. Switching desktops has only been tested with a stand-in so far. Update from 0.9.0 in **Settings**.
 
 **New in 0.9.0:** Phone View, Tell Me When, Privacy Curtain, Open & Run, Mac Sound, several Macs on one phone, transfers that resume, updates inside the app, and steadier reconnecting. Some of these have only been tested with stand-ins so far; [docs/improvement-plan.md](docs/improvement-plan.md) lists which. Updating from 0.8.0 keeps your pairing.
 

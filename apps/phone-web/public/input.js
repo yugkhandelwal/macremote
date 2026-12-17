@@ -51,7 +51,7 @@ const POINTER_MIN_PX = 22;
 const SETTLE_MS = 60;
 
 export function createControls({
-  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onSwipe = () => {}, onPointer = () => {}
+  video, pointerImage, openPointerChannel = () => null, toolbar, keyboardInput, modeButton, ripples, onMode = () => {}, onZoom = () => {}, onMenu = () => {}, onSwipe = () => {}, onLean = () => {}, onPointer = () => {}, onKeys = () => {}, touch = false
 }) {
   // Pinch zoom magnifies the picture on the phone only; the Mac's screen is unchanged.
   let zoom = { scale: 1, x: 0, y: 0 };
@@ -108,9 +108,17 @@ export function createControls({
     glide = requestAnimationFrame(step);
   }
 
+  function showPointerMode() {
+    const name = trackpad ? 'Trackpad' : 'Touch';
+    modeButton.querySelector('.name').textContent = name;
+    modeButton.querySelector('use').setAttribute('href', trackpad ? '#i-cursor' : '#i-hand');
+    modeButton.setAttribute('aria-label', `Pointer mode: ${name}`);
+  }
+
   let channel = null;
   let enabled = false;
-  let trackpad = true;
+  let trackpad = !touch;
+  if (touch) showPointerMode();
   const armed = new Set();
   const locked = new Set();
   let lastMod = { name: '', time: 0 };
@@ -376,7 +384,11 @@ export function createControls({
       gesture.moved = true;
       const x = now.x - gesture.swipe.from.x;
       const y = now.y - gesture.swipe.from.y;
-      if (gesture.swipe.done || touches.size !== 3 || Math.max(Math.abs(x), Math.abs(y)) < SWIPE_PX) return;
+      if (gesture.swipe.over || touches.size !== 3) return;
+      // The picture goes with the fingers, unless they're on their way up or down.
+      gesture.swipe.sideways ??= Math.max(Math.abs(x), Math.abs(y)) > SLOP_PX ? Math.abs(x) > Math.abs(y) : undefined;
+      if (gesture.swipe.sideways) onLean(x);
+      if (gesture.swipe.done || Math.max(Math.abs(x), Math.abs(y)) < SWIPE_PX) return;
       gesture.swipe.done = true;
       onSwipe(Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down'));
       return;
@@ -429,7 +441,15 @@ export function createControls({
     }
   }
 
+  /** The first of three fingers to lift ends the swipe; the others no longer say where it is. */
+  function endSwipe() {
+    if (!gesture?.swipe || gesture.swipe.over) return;
+    gesture.swipe.over = true;
+    onLean(null);
+  }
+
   function onUp(event) {
+    if (touches.has(event.pointerId)) endSwipe();
     if (!touches.delete(event.pointerId) || !gesture || touches.size > 0) return;
     const finished = gesture;
     gesture = null;
@@ -462,6 +482,7 @@ export function createControls({
   }
 
   function onCancel(event) {
+    if (touches.has(event.pointerId)) endSwipe();
     touches.delete(event.pointerId);
     if (touches.size === 0 && gesture) {
       clearTimeout(gesture.hold);
@@ -581,17 +602,18 @@ export function createControls({
   toolbar.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (button && button === skipClick) return void (skipClick = null);
-    if (!button || (!enabled && button.dataset.action !== 'menu')) return;
+    if (!button || (!enabled && !['menu', 'keys'].includes(button.dataset.action))) return;
     if (button.dataset.action === 'menu') {
       onMenu();
+    } else if (button.dataset.action === 'keys') {
+      onKeys();
     } else if (button.dataset.mod) {
       tapMod(button.dataset.mod);
     } else if (button.dataset.key) {
       sendKey(button.dataset.key);
     } else if (button === modeButton) {
       trackpad = !trackpad;
-      modeButton.textContent = trackpad ? 'Trackpad' : 'Touch';
-      modeButton.setAttribute('aria-label', `Pointer mode: ${modeButton.textContent}`);
+      showPointerMode();
       onPointer(trackpad);
     } else if (button.dataset.action === 'fn') {
       const on = button.getAttribute('aria-pressed') !== 'true';
@@ -641,6 +663,7 @@ export function createControls({
     detach({ hold = false } = {}) {
       stopGlide();
       if (gesture?.dragging) send({ t: 'up', b: 0 });
+      endSwipe();
       gesture = null;
       touches.clear();
       if (!hold) {

@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MacRemote phone app: style preview</title>
+<style>
+:root{--stage:#0B0D12;--layer:#151821;--raised:#1F2430;--pressed:#2B3242;--line:#2A3040;--ink:#F2F4F8;--ink2:#ABB6CA;--action:#3D63E0;--accent:#9DB2FF;--danger:#FF8A8A;--ok:#5BD48B;--out:cubic-bezier(.2,.8,.2,1);--move:cubic-bezier(.32,.72,0,1)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:#05070A;color:var(--ink);font:17px/1.3 -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100dvh;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;touch-action:manipulation;cursor:pointer;transition:transform .16s var(--out),background-color .16s var(--out)}
+button:active{transform:scale(.97);transition-duration:0s}button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+#phone{position:relative;width:min(100vw,390px);height:min(100dvh,800px);overflow:hidden;background:var(--stage);display:flex;flex-direction:column}
+@media(min-width:500px){#phone{border-radius:44px;box-shadow:0 0 0 1px #2A3040,0 0 0 9px #11141B}}
+#stage{will-change:transform;flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;display:flex;align-items:center}
+#strip{display:flex;flex:none;width:300%;will-change:transform}
+.mac{width:33.3334%;padding:0 5px}.desk{aspect-ratio:1.54;border-radius:8px;overflow:hidden;position:relative}
+.d1{background:linear-gradient(160deg,#27407E,#7A8FC4)}.d2{background:linear-gradient(160deg,#1F5A52,#86B7A2)}.d3{background:#F4F5F8}
+.win{position:absolute;border-radius:6px;background:#F7F8FA;box-shadow:0 6px 18px #0006;padding:20px 10px 0}.win::before{content:'';position:absolute;left:8px;top:8px;width:5px;height:5px;border-radius:50%;background:#FF5F57;box-shadow:9px 0 #FEBC2E,18px 0 #28C840}
+.win i{display:block;height:5px;border-radius:3px;background:#CBD1DE;margin-bottom:6px}.win i:nth-child(odd){width:72%}
+#dots{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;padding:9px 13px;border-radius:20px;background:var(--layer);font-size:13px;font-weight:600;opacity:0;transition:opacity .2s}#dots.on{opacity:1}
+#dots b{width:6px;height:6px;border-radius:3px;background:#56617A;transition:width .28s var(--move),background-color .28s}#dots b.at{width:18px;background:var(--ink)}#dots span{margin-left:4px}
+#bar{background:var(--layer);padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+#bar button{height:46px;border-radius:12px;background:var(--raised);font-size:16px;font-weight:500;display:grid;place-items:center}#bar button:active{background:var(--pressed)}#bar .w{grid-column:span 2}#bar [aria-pressed=true]{background:var(--action)}
+#more{grid-column:1/-1;display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--move);margin-top:-6px}#more.open{grid-template-rows:1fr}#more>div{overflow:hidden;display:grid;grid-template-columns:repeat(8,1fr);gap:6px}#more>div::before{content:'';grid-column:1/-1;height:0}
+#x svg{transition:transform .28s var(--move)}#x[aria-expanded=true] svg{transform:rotate(180deg)}
+#scrim{position:absolute;inset:0;background:#05070A;opacity:0;pointer-events:none}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:var(--layer);border-radius:26px 26px 0 0;transform:translateY(101%);touch-action:none;overflow:hidden;box-shadow:inset 0 1px 0 #ffffff14}
+#sheet::before{content:'';position:absolute;z-index:2;left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:#465066}
+#pages{display:flex;width:200%}.page{width:50%;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}.page+.page{position:relative;z-index:1;background:var(--layer)}
+header{display:flex;align-items:center;gap:10px;height:48px;margin-bottom:12px}header div{flex:1}h1{font-size:22px;letter-spacing:-.2px}small{font-size:13px;color:var(--ink2);display:block}small::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px}
+.round{width:44px;height:44px;border-radius:50%;background:var(--raised);display:grid;place-items:center}
+.row{display:grid;gap:10px;margin-bottom:10px}.two{grid-template-columns:1fr 1fr}.three{grid-template-columns:repeat(3,1fr)}
+.tile{background:var(--raised);border-radius:18px;min-height:50px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:15px;font-weight:600}.tile:active{background:var(--pressed)}.tile svg{color:var(--accent)}
+.three .tile{flex-direction:column;justify-content:center;min-height:68px;gap:6px;padding:0 4px;font-size:13px}
+.sl{position:relative;height:50px;border-radius:18px;background:var(--raised);overflow:hidden;touch-action:none;cursor:pointer}.sl i{position:absolute;inset:0;background:#E9EDF7;transform-origin:0 50%;transform:scaleX(var(--v))}.sl svg{position:absolute;left:16px;top:13px;color:#6B7690}.sl output{position:absolute;opacity:0}
+.four{grid-template-columns:repeat(4,1fr)}.four .tile{justify-content:center;padding:0;min-height:46px}
+.tg[aria-checked=true]{background:var(--action)}.tg[aria-checked=true] svg{color:#fff}
+.foot{display:flex;gap:10px}.foot button{flex:1;height:50px;border-radius:16px;background:var(--raised);font-weight:600;font-size:15px}.foot .red{color:var(--danger)}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:16px;background:var(--raised);margin-bottom:18px}.seg button{position:relative;height:42px;font-size:15px;font-weight:600}.seg u{position:absolute;left:4px;top:4px;bottom:4px;width:calc(50% - 4px);border-radius:12px;background:#39435A;transition:transform .28s var(--move)}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:20px 8px}.apps button{display:grid;justify-items:center;gap:7px;font-size:13px}.apps i{width:58px;height:58px;border-radius:14px;display:grid;place-items:center;font:700 24px system-ui;color:#fff}
+#hint{display:none}@media(min-width:900px){#hint{display:block;position:fixed;left:40px;bottom:36px;max-width:260px;font-size:15px;color:var(--ink2)}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style></head><body>
+<div id="phone">
+ <div id="stage"><div id="strip">
+  <div class="mac"><div class="desk d1"><div class="win" style="left:7%;top:12%;width:52%;height:60%"><i></i><i></i><i></i><i></i><i></i></div><div class="win" style="left:42%;top:32%;width:50%;height:55%"><i></i><i></i><i></i><i></i></div></div></div>
+  <div class="mac"><div class="desk d2"><div class="win" style="left:18%;top:16%;width:64%;height:66%"><i></i><i></i><i></i><i></i><i></i></div></div></div>
+  <div class="mac"><div class="desk d3"><div class="win" style="inset:0;border-radius:0;box-shadow:none"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+ </div><div id="dots" role="status"><b></b><b></b><b></b><span></span></div></div>
+ <div id="bar">
+  <button id="menu" aria-label="Control panel">•••</button><button class="w">Type</button><button class="w" id="mode">Trackpad</button><button data-m aria-pressed="false" aria-label="Command">⌘</button><button>esc</button>
+  <button id="x" aria-label="All keys" aria-expanded="false"><svg><path d="m6 14.500 6-6 6 6"/></svg></button>
+  <div id="more"><div><button>tab</button><button data-m aria-pressed="false">⇧</button><button data-m aria-pressed="false">⌥</button><button data-m aria-pressed="false">⌃</button><button>Fn</button><button>⌫</button><button class="w">⏎</button><button class="w">←</button><button class="w">↑</button><button class="w">↓</button><button class="w">→</button></div></div>
+ </div>
+ <div id="scrim"></div>
+ <section id="sheet" aria-label="Control panel" inert><div id="pages">
+  <div class="page"><header><div><h1>MacBook Pro</h1><small>Local network</small></div><button class="round" id="close" aria-label="Close"><svg><path d="m7 7 10 10M17 7 7 17"/></svg></button></header>
+   <div class="row two"><button class="tile"><svg><rect x="8.500" y="8.500" width="11" height="12" rx="2.500"/><path d="M15.500 5.500A2.500 2.500 0 0 0 13 3.500H7A2.500 2.500 0 0 0 4.500 6v7A2.500 2.500 0 0 0 6 15.300"/></svg>Copy</button><button class="tile"><svg><rect x="4.500" y="5" width="15" height="16" rx="2.500"/><path d="M9 3h6v4H9zM12 11v6m-2.500-2.500L12 17l2.500-2.500"/></svg>Paste</button></div>
+   <div class="row two"><div class="sl" role="slider" tabindex="0" aria-label="Volume" style="--v:.6"><i></i><svg><path d="M4 9h4l5-4v14l-5-4H4zM16.500 9.500a4 4 0 0 1 0 5"/></svg><output>60</output></div><div class="sl" role="slider" tabindex="0" aria-label="Brightness" style="--v:.8"><i></i><svg><circle cx="12" cy="12" r="3.800"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></svg><output>80</output></div></div>
+   <div class="row four"><button class="tile" aria-label="Mute"><svg><path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6m0-6-5 6"/></svg></button><button class="tile" aria-label="Previous"><svg><path d="M19 6v12L9 12zM6 6v12"/></svg></button><button class="tile" aria-label="Play or pause"><svg><path d="M8 5.500v13l10.500-6.500z"/></svg></button><button class="tile" aria-label="Next"><svg><path d="M5 6v12l10-6zM18 6v12"/></svg></button></div>
+   <div class="row three"><button class="tile"><svg><rect x="7" y="5.500" width="10" height="13" rx="2"/><path d="M3.500 8v8M20.500 8v8"/></svg>Desktops</button><button class="tile" id="open"><svg><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>Open &amp; Run</button><button class="tile"><svg><path d="M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Files</button><button class="tile"><svg><rect x="6" y="2.500" width="12" height="19" rx="3"/><path d="M9 7.500h6M9 11h6M9 14.500h3.500"/></svg>Phone View</button><button class="tile"><svg><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/></svg>Tell Me When</button><button class="tile"><svg><rect x="3" y="4.500" width="18" height="12" rx="2.500"/><path d="M9 20h6M12 16.500V20"/></svg>Picture</button></div>
+   <div class="row two"><button class="tile tg" role="switch" aria-checked="true"><svg><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></svg>Mac Sound</button><button class="tile tg" role="switch" aria-checked="false"><svg><path d="M4 4l16 16M10 6a9 9 0 0 1 11 6 11 11 0 0 1-2.500 3.700M6 7.500A11 11 0 0 0 3 12a9.500 9.500 0 0 0 12 5.500"/></svg>Curtain</button></div>
+   <div class="foot"><button>Settings</button><button>Lock</button><button class="red">Disconnect</button></div></div>
+  <div class="page"><header><button class="round" id="back" aria-label="Back"><svg><path d="m14.500 6-6 6 6 6"/></svg></button><div><h1>Open &amp; Run</h1></div></header><div class="seg"><u></u><button aria-pressed="true">Apps</button><button aria-pressed="false">Shortcuts</button></div><div class="apps" id="apps"></div></div>
+ </div></section>
+</div>
+<p id="hint">Drag the picture sideways to change desktop. Open ••• and flick or drag the panel; you can catch it as it moves.</p>
+<script>
+const $=s=>document.querySelector(s),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* A spring without bounce that starts at the finger's speed (px/s) and can be stopped anywhere. */
+function spring(get,set){let f=0;return{stop(){cancelAnimationFrame(f)},to(goal,v=0,done){cancelAnimationFrame(f);if(calm){set(goal);return done?.()}const w=19,x0=get()-goal,c=v+w*x0,s=performance.now();const step=n=>{const t=Math.max(0,n-s)/1000,x=(x0+c*t)*Math.exp(-w*t);if(t>.1&&Math.abs(x)<.4){set(goal);return done?.()}set(goal+x);f=requestAnimationFrame(step)};f=requestAnimationFrame(step)}}}
+function speed(){let l=[];return{add(p){l.push([performance.now(),p]);l=l.filter(a=>l.at(-1)[0]-a[0]<90)},get v(){const a=l[0],b=l.at(-1);return l.length>1&&performance.now()-b[0]<60?(b[1]-a[1])/Math.max(8,b[0]-a[0])*1000:0}}}
+function drag(el,{start=()=>true,move,end}){let d=null;el.addEventListener('pointerdown',e=>{if(d||!start(e))return;d={id:e.pointerId,x:e.clientX,y:e.clientY,on:false,sx:speed(),sy:speed()}});
+ el.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.id)return;const x=e.clientX-d.x,y=e.clientY-d.y;d.sx.add(e.clientX);d.sy.add(e.clientY);if(!d.on){if(Math.hypot(x,y)<7)return;d.on=true;try{el.setPointerCapture(e.pointerId)}catch{}}move(x,y,e)});
+ const up=e=>{if(!d||e.pointerId!==d.id)return;const o=d;d=null;end(e.clientX-o.x,e.clientY-o.y,o.sx.v,o.sy.v,o.on)};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
+/* Desktops */
+const names=['Desktop 1','Desktop 2','Safari'];let at=0,px=0,p0=0,hide;const W=()=>$('#stage').clientWidth;
+const setX=v=>{px=v;$('#strip').style.transform=`translate3d(${v}px,0,0)`},sx=spring(()=>px,setX);
+function dots(){document.querySelectorAll('#dots b').forEach((b,i)=>b.classList.toggle('at',i===at));$('#dots span').textContent=names[at];$('#dots').classList.add('on');clearTimeout(hide);hide=setTimeout(()=>$('#dots').classList.remove('on'),1400)}
+drag($('#stage'),{start(){sx.stop();p0=px;return true},move(x){const n=p0+x,m=-2*W();setX(n>0?n/4:n<m?m+(n-m)/4:n)},end(x,y,v){at=Math.max(0,Math.min(2,Math.round(-(px+v*.18)/W())));at=Math.max(Math.round(-p0/W())-1,Math.min(Math.round(-p0/W())+1,at));sx.to(-at*W(),v);dots()}});
+/* Panel */
+const sh=$('#sheet');let y=9999,y0=0;const H=()=>sh.offsetHeight,setY=v=>{y=v;sh.style.transform=`translate3d(0,${v}px,0)`;const open=Math.max(0,1-v/H());$('#scrim').style.opacity=.3*open;
+ /* The picture moves up with the panel, so the Mac stays in view. */
+ const mac=$('#stage').clientHeight/2-$('.desk').clientHeight/2;$('#stage').style.transform=`translate3d(0,${-Math.max(0,mac-8)*open}px,0)`},sy=spring(()=>Math.min(y,H()+8),setY);
+function panel(on,v=0){if(on)sh.inert=false;$('#scrim').style.pointerEvents=on?'auto':'none';sy.to(on?0:H()+8,v,()=>{if(!on){sh.inert=true;page(0,true)}})}
+$('#menu').onclick=()=>panel(true);$('#close').onclick=$('#scrim').onclick=()=>panel(false);
+drag(sh,{start(e){if(e.target.closest('.sl')&&y<1)return false;sy.stop();y0=Math.min(y,H());return true},move(x,d){setY(y0+d<0?(y0+d)/8:y0+d)},end(x,d,vx,v,on){if(!on)return panel(y<H()/2);panel(y+v*.2<H()*.4,v)}});
+sh.addEventListener('click',e=>{},true);
+/* Pages */
+let qx=0;const setP=v=>{qx=v;const f=-v/W();$('#pages').style.transform=`translate3d(${v}px,0,0)`;$('.page').style.transform=`translate3d(${f*W()*.67}px,0,0)`;$('.page').style.opacity=1-f*.6},sp=spring(()=>qx,setP);const page=(i,now)=>now?(sp.stop(),setP(-i*W())):sp.to(-i*W());
+$('#open').onclick=()=>page(1);$('#back').onclick=()=>page(0);
+/* Parts */
+$('#x').onclick=()=>{const o=$('#more').classList.toggle('open');$('#x').setAttribute('aria-expanded',o)};
+$('#mode').onclick=e=>{e.target.textContent=e.target.textContent==='Touch'?'Trackpad':'Touch'};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'));
+document.querySelectorAll('.tg').forEach(b=>b.onclick=()=>b.setAttribute('aria-checked',b.getAttribute('aria-checked')!=='true'));
+document.querySelectorAll('.sl').forEach(s=>{let v=+s.style.getPropertyValue('--v'),from;const set=n=>{v=Math.max(0,Math.min(1,n));s.style.setProperty('--v',v);const t=Math.round(v*100);s.querySelector('output').textContent=t;s.setAttribute('aria-valuenow',t)};set(v);
+ drag(s,{start(){from=v;return y<1},move(x){set(from+x/s.clientWidth)},end(){}});s.onkeydown=e=>{if(/Arrow(Right|Up)/.test(e.key))set(v+.05);if(/Arrow(Left|Down)/.test(e.key))set(v-.05)}});
+document.querySelectorAll('.seg button').forEach((b,i)=>b.onclick=()=>{$('.seg u').style.transform=`translateX(${i*100}%)`;fill(i);document.querySelectorAll('.seg button').forEach((o,j)=>o.setAttribute('aria-pressed',j===i))});
+const sets=[[['Safari','#2F7BE5'],['Notes','#D9A514'],['Mail','#2C8FE8'],['Music','#E0405C'],['Calendar','#C94338'],['Photos','#7A58C9'],['Finder','#2A9BD6'],['Terminal','#39414F']],[['Morning','#3D63E0'],['Focus','#6A4FC4'],['Downloads','#2E8C72'],['Backup','#A8642B']]];
+const fill=i=>{$('#apps').innerHTML=sets[i].map(([n,c])=>`<button><i style="background:${c}">${n[0]}</i>${n}</button>`).join('')};fill(0);setY(9999);dots();addEventListener('resize',()=>setX(-at*W()));
+</script></body></html>

@@ -231,8 +231,8 @@ final class Desktops {
         let notes = "/System/Library/CoreServices/Finder.app", safari = notes, mail = "/System/Applications/Mail.app"
         let all: [[String: Any]] = [
             ["n": "Desktop 1", "full": false, "w": [
-                ["id": 11, "n": "Launch plan", "a": "Notes", "p": notes, "r": [0.08, 0.1, 0.5, 0.6]],
-                ["id": 12, "n": "Inbox", "a": "Mail", "p": mail, "r": [0.45, 0.3, 0.5, 0.62]]]],
+                ["id": 4242, "n": "Launch plan", "a": "Notes", "p": notes, "r": [0.08, 0.1, 0.5, 0.6]],
+                ["id": 4243, "n": "Inbox", "a": "Mail", "p": mail, "r": [0.45, 0.3, 0.5, 0.62]]]],
             ["n": "Desktop 2", "full": false, "w": [[String: Any]]()],
             ["n": "Safari", "full": true, "w": [["id": 13, "n": "Apple", "a": "Safari", "p": safari, "r": [0, 0, 1, 1]]]]
         ]

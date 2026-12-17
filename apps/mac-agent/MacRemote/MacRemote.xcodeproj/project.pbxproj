@@ -17,6 +17,7 @@
 		A00100000000000000000107 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000107 /* Updater.swift */; };
 		A00100000000000000000106 /* SoundLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000106 /* SoundLink.swift */; };
 		A00100000000000000000120 /* Desktops.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000120 /* Desktops.swift */; };
+		A00100000000000000000121 /* Levels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000121 /* Levels.swift */; };
 		A00100000000000000000105 /* WatchJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000105 /* WatchJudge.swift */; };
 		A00100000000000000000104 /* MacActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000104 /* MacActions.swift */; };
 		A00100000000000000000103 /* Curtain.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200000000000000000103 /* Curtain.swift */; };
@@ -50,6 +51,7 @@
 		A00200000000000000000107 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		A00200000000000000000106 /* SoundLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundLink.swift; sourceTree = "<group>"; };
 		A00200000000000000000120 /* Desktops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Desktops.swift; sourceTree = "<group>"; };
+		A00200000000000000000121 /* Levels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Levels.swift; sourceTree = "<group>"; };
 		A00200000000000000000105 /* WatchJudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchJudge.swift; sourceTree = "<group>"; };
 		A00200000000000000000104 /* MacActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacActions.swift; sourceTree = "<group>"; };
 		A00200000000000000000103 /* Curtain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Curtain.swift; sourceTree = "<group>"; };
@@ -105,6 +107,7 @@
 				A00200000000000000000107 /* Updater.swift */,
 				A00200000000000000000106 /* SoundLink.swift */,
 				A00200000000000000000120 /* Desktops.swift */,
+				A00200000000000000000121 /* Levels.swift */,
 				A00200000000000000000105 /* WatchJudge.swift */,
 				A00200000000000000000104 /* MacActions.swift */,
 				A00200000000000000000103 /* Curtain.swift */,
@@ -220,6 +223,7 @@
 				A00100000000000000000107 /* Updater.swift in Sources */,
 				A00100000000000000000106 /* SoundLink.swift in Sources */,
 				A00100000000000000000120 /* Desktops.swift in Sources */,
+				A00100000000000000000121 /* Levels.swift in Sources */,
 				A00100000000000000000105 /* WatchJudge.swift in Sources */,
 				A00100000000000000000104 /* MacActions.swift in Sources */,
 				A00100000000000000000103 /* Curtain.swift in Sources */,
