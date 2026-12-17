@@ -10,12 +10,13 @@ const SHELL = [
   '/sheet.js', '/motion.js', '/quality.js', '/mac.js', '/levels.js', '/desktops.js', '/view.js', '/watch.js', '/actions.js', '/later.js', '/bell.js', '/curtain.js', '/sound.js', '/sound-worklet.js', '/macs.js', '/sha256.js', '/lock.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'
 ];
 
-/** The whole saved copies, newest first. Their names carry the time and the version. The page itself is saved last, so a
-    copy without it was interrupted and doesn't count. */
+const WHOLE = '/whole';
+/** The whole saved copies, newest first. Their names carry the time and the version. Each is marked at the end, so one
+    that was interrupted doesn't count. */
 async function copies() {
   const whole = [];
   for (const name of (await caches.keys()).filter(key => key.startsWith(COPY)).sort().reverse()) {
-    if (await (await caches.open(name)).match('/')) whole.push(name);
+    if (await (await caches.open(name)).match(WHOLE)) whole.push(name);
   }
   return whole;
 }
@@ -27,11 +28,35 @@ async function deployed() {
   return (await reply.json()).version;
 }
 
+const tagOf = reply => reply.headers.get('etag')?.replace(/^W\//, '');
+/** True when every file in a copy is still what the relay serves. Unchanged files aren't sent again. */
+async function isCurrent(copy) {
+  const same = await Promise.all(SHELL.map(async path => {
+    const reply = await fetch(path, { cache: 'no-cache' });
+    if (!reply.ok) throw new Error(`No ${path}`);
+    return tagOf(reply) === tagOf(await copy.match(path));
+  }));
+  return same.every(Boolean);
+}
+
+/** Just after a deployment, the relay can name the new version while some of its files are still the old ones. So a copy
+    is compared once more when the deployment has had time to settle. */
+const SETTLED_MS = 60000;
+const CHECKED = '/checked';
+async function needsRenewing(name, version) {
+  if (!name || versionOf(name) !== version) return true;
+  const copy = await caches.open(name);
+  if (Date.now() - Number(name.slice(COPY.length).split('.')[0]) < SETTLED_MS || await copy.match(CHECKED)) return false;
+  if (!await isCurrent(copy)) return true;
+  await copy.put(CHECKED, new Response());
+  return false;
+}
+
 /** Saves a complete copy if the relay has another version. Returns true if it did. */
 async function renew() {
   const version = await deployed();
   const [newest] = await copies();
-  if (newest && versionOf(newest) === version) return false;
+  if (!await needsRenewing(newest, version)) return false;
   const name = `${COPY}${Date.now()}.${version}`;
   const copy = await caches.open(name);
   const save = async path => {
@@ -40,10 +65,10 @@ async function renew() {
     await copy.put(path, reply);
   };
   try {
-    await Promise.all(SHELL.filter(path => path !== '/').map(save));
-    // Deployed again meanwhile: some files may be newer than others. The next check starts over.
-    if (await deployed() !== version) throw new Error('Changed');
-    await save('/');
+    await Promise.all(SHELL.map(save));
+    // Changed meanwhile: some files may be newer than others. The next check starts over.
+    if (await deployed() !== version || !await isCurrent(copy)) throw new Error('Changed');
+    await copy.put(WHOLE, new Response());
   } catch (error) {
     await caches.delete(name);
     throw error;
