@@ -181,6 +181,8 @@ The panel became a control centre on a four-column grid, with upright sliders an
 
 Measured as in phase 5: no late frames, time to picture 1945 ms (was 1927), first paint 680 ms (was 644), 89 KB before the picture (was 88). The panel is 524 of 844 points.
 
+After trying it on a real iPhone: the panel's shapes were too wide, and a strip of the page stayed empty at the bottom. iOS gives a Home Screen app a page shorter than the screen by the status bar (812 of 874 points) unless the document is as tall as the screen, so it now is. Check layout as a Home Screen app, not only in Safari, where this doesn't show. The panel is now 559 of 844 points.
+
 ## Risks
 
 - A shorter key bar hides keys people are used to. It opens expanded for existing users, with one hint.

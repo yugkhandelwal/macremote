@@ -113,6 +113,9 @@ svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap:
 
 /* MARK: Picture and key bar */
 
+/* A Home Screen app on iPhone gets a page shorter than the screen by the status bar, and nothing can draw below it,
+   unless the document itself is as tall as the screen. */
+@media (display-mode: standalone) { html { height: 100vh; } }
 #app { position: fixed; inset: 0 0 var(--kb) 0; display: grid; grid-template: "stage" minmax(0, 1fr) "bar" auto / minmax(0, 1fr); }
 #stage { grid-area: stage; position: relative; overflow: hidden; background: var(--stage); }
 /* Only the picture takes pointer and pinch gestures; nothing else on the page is blocked from scrolling. */
@@ -411,10 +414,12 @@ input[switch][aria-busy="true"] { opacity: 0.5; }
 #menu {
   --canvas: var(--over); --surface: var(--over-key); --inset: var(--over-key); --ink: var(--over-ink); --ink-secondary: var(--over-ink-secondary);
   --divider: #30343D; --track: #444954; --action: var(--over-accent); --action-fill: var(--over-action); --danger: var(--over-danger);
-  --gap: 12px; --module: 150px; --round: 26px;
+  --gap: 12px; --round: 28px;
   gap: 0; color: var(--ink); box-shadow: inset 0 1px 0 var(--over-edge), var(--shadow-float);
 }
-.controls { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+.controls { container-type: inline-size; display: grid; gap: var(--gap); align-content: start; width: 100%; max-width: 400px; min-width: 0; margin-inline: auto; }
+/* Two columns and the gap between them, so the big module is a true square. */
+.controls > * { --module: calc(50cqw - var(--gap) / 2); }
 .controls + .controls { margin-top: 16px; }
 .deck, #media, #pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--gap); }
 #menu .name { overflow: hidden; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; }
@@ -422,8 +427,9 @@ input[switch][aria-busy="true"] { opacity: 0.5; }
 /* A round button with its name below. The disc fills with colour while the thing is on. */
 :is(.quick, #pages) button { position: relative; display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; min-height: 0; padding: 0; border-radius: 18px; background: none; color: var(--ink-secondary); font-size: 12px; font-weight: 500; line-height: 15px; }
 :is(.quick, #pages) button:active { transform: none; }
-.disc { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--over-pressed); color: var(--ink); transition: transform 240ms var(--ease-snappy), background-color 200ms var(--ease-snappy); }
-.disc .icon { width: 22px; height: 22px; }
+.disc { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--over-pressed); color: var(--ink); transition: transform 240ms var(--ease-snappy), background-color 200ms var(--ease-snappy); }
+.disc .icon { width: 24px; height: 24px; }
+.quick .disc { width: 48px; height: 48px; }
 button:active > .disc { transform: scale(0.9); background: #4A4F5B; transition-duration: 0s; }
 button[aria-checked="true"] > .disc { background: var(--action-fill); color: #FFFFFF; }
 button[aria-checked="true"] > .name { color: var(--ink); }
@@ -453,21 +459,29 @@ button[aria-busy="true"] > .disc { animation: breathe 0.8s ease-in-out infinite 
 .steps > .icon { width: 22px; height: 22px; color: var(--ink-secondary); }
 .steps button { display: grid; place-items: center; width: 100%; height: 100%; min-height: 44px; padding: 0; border-radius: 0; background: none; color: var(--ink); }
 
-#media { border-radius: 24px; background: var(--surface); overflow: hidden; }
-#media button { display: grid; place-items: center; min-width: 0; min-height: 48px; padding: 0; border-radius: 24px; background: none; color: var(--ink); }
+/* Previous, Play and Next are one thing; Mute belongs to the volume above it. */
+.player { grid-column: span 3; display: flex; align-items: center; justify-content: center; gap: 16px; height: 56px; border-radius: 28px; background: var(--surface); }
+#media button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; background: none; color: var(--ink); transition: background-color 200ms var(--ease-snappy); }
 #media .icon { width: 24px; height: 24px; stroke-width: 1.6; }
+#media [data-media="play"] { background: var(--over-pressed); }
+#media [data-media="mute"] { width: 100%; height: 56px; border-radius: 28px; background: var(--surface); }
 :is(#media, .steps) button:active { transform: none; background: var(--over-pressed); }
 :is(#media, .steps) button:active .icon { transform: scale(0.9); }
-#media button[aria-pressed="true"] { color: var(--action); }
+#media [data-media="play"]:active { background: #4A4F5B; }
+#media [data-media="mute"][aria-pressed="true"] { background: var(--action-fill); color: #FFFFFF; }
+#media [data-media="mute"][aria-pressed="true"] .icon { animation: pop 320ms var(--ease-snappy); }
+@keyframes pop { 40% { transform: scale(1.18); } }
 
-#pages { column-gap: 4px; row-gap: 12px; margin: 0 -2px; }
-#pages .disc { width: 50px; height: 50px; background: var(--surface); }
+#pages { row-gap: 12px; }
+#pages .name { max-width: none; overflow: visible; }
+#pages .disc { background: var(--surface); }
 #pages button:active > .disc { background: var(--over-pressed); }
 #pages .state { position: absolute; top: -2px; left: calc(50% + 10px); padding: 1px 7px; border-radius: 9px; background: var(--action-fill); box-shadow: 0 0 0 2px var(--over); color: #FFFFFF; font-size: 11px; font-weight: 600; line-height: 16px; }
-#disconnect { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin-top: 2px; border-radius: 23px; background: var(--surface); color: var(--danger); font-size: 16px; }
+#disconnect { display: flex; align-items: center; justify-content: center; gap: 8px; justify-self: center; min-height: 44px; margin-top: 4px; padding: 0 24px; border-radius: 22px; background: var(--surface); color: var(--danger); font-size: 16px; }
 #disconnect:active { background: var(--over-pressed); }
 #disconnect .icon { width: 19px; height: 19px; stroke-width: 2.1; }
-@media (max-width: 359px) { #menu { --gap: 8px; } .disc { width: 42px; height: 42px; } :is(.quick, #pages) button { font-size: 11px; } #pages { margin: 0 -6px; } #pages .name { letter-spacing: -0.2px; } }
+@media (orientation: landscape) and (max-width: 700px) { #menu { --gap: 8px; } #menu .quick .disc { width: 40px; height: 40px; } :is(.quick, #pages) button { font-size: 11px; } }
+@media (max-width: 359px) { #menu { --gap: 8px; } #menu .disc { width: 42px; height: 42px; } :is(.quick, #pages) button { font-size: 11px; } #pages .name { letter-spacing: -0.2px; } }
 
 /* The panel's parts come forward one after another as it rises: once, and only on opening. */
 #menu :is(.quick, #levels > div, #media, #pages > button, #disconnect) { --late: 0ms; }
@@ -484,7 +498,9 @@ button[aria-busy="true"] > .disc { animation: breathe 0.8s ease-in-out infinite 
   #menu header { grid-column: 1 / -1; }
   .controls + .controls { margin-top: 0; }
   #pages { row-gap: 10px; }
-  #disconnect { min-height: 48px; margin-top: 0; border-radius: 24px; }
+  #disconnect { margin-top: 0; }
+  .controls + .controls { align-content: space-between; }
+  #menu .disc { width: 44px; height: 44px; }
   #menu .controls:not(:has(button:not([hidden]):not([hidden] *))) { display: none; }
 }
 
