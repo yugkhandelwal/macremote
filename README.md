@@ -32,7 +32,7 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 | **Phone View** | The buttons, lists and fields of the window in front, redrawn at phone size, so you don't have to zoom. |
 | **Tell Me When** | Mark part of the screen and put the phone away. It gets a notification when that part changes, or stops changing. |
 | **Privacy Curtain** | Cover the Mac's own display while you work from the phone. The Mac locks when you disconnect. |
-| **Open and run** | Open an app, run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
+| **Open and run** | All your Mac's apps in a drawer, like on a phone: recent ones first, then A to Z, with search. Run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
 | **Use it from anywhere** | Home Wi-Fi or mobile data. The Mac connects out to your relay, so there's nothing to open on your router. |
 | **Stay in control** | Only phones you pair and approve can connect, as **view only** or with **control**. Sessions end after a period without use, and an activity log records every connection. |
 

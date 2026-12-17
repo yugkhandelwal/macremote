@@ -1,6 +1,6 @@
 # Phone app: interface and motion plan
 
-17 December 2026, for 0.9.1. Phases 1 to 3 are built on the `pwa-motion` branch, live on the relay and in Mac app 0.9.2 (not a public release yet); 4 and 5 are still to do. Every feature stays; some move to a better place.
+17 December 2026, for 0.9.1. Phases 1 to 3 are built on the `pwa-motion` branch, live on the relay and in Mac app 0.9.2 (not a public release yet). Phases 4 and 5 are built on the same branch and not deployed yet; what needs a real iPhone is still to do. Every feature stays; some move to a better place.
 
 ## How it was checked
 
@@ -140,12 +140,40 @@ Nothing loops while the picture is live. With Reduce Motion, movement becomes a 
 - **Messages:** one small capsule that changes its text instead of reappearing, and never covers a title.
 - Fixes 3, 8. *Done when every page has loading, empty, error and done states.*
 
+**Built.** Differences from the plan:
+
+- **Open & Run is an app drawer:** recent and open apps first, then every app from A to Z in a grid, with a dot under open ones. Apps and Shortcuts are two tabs, and one search covers both. With 28 apps or more, a strip of letters at the side jumps through the list.
+- **Windows:** tapping a window goes to it, and **Only This** shows it alone.
+- **Files:** a file's ring becomes a tick, then Save. Uploads, and downloads from a folder that isn't open, show at the top.
+- Picture still lists windows for Macs older than 0.9.1, which have no Desktops & Windows page.
+
 ### Phase 5. Speed and proof
 - Load all scripts at once (`modulepreload`), and load Files, Phone View, Open & Run and Tell Me When when first needed.
 - Measure before and after: first paint and time to picture on throttled 4G without the saved copy, and frames during every motion.
 - Check contrast, VoiceOver, larger text, Reduce Motion, 320 to 430 point widths and landscape.
 - On a real iPhone: a 10-minute session for heat and battery, and the feel of every gesture.
 - Fixes 11. *Done when no motion drops more than one frame on a real iPhone and time to picture is no worse than now.*
+
+**Built; the real iPhone part is still to do.** The four pages, with their styles in `pages.css`, load 1.5 seconds after the picture appears, or at the first tap.
+
+Measured in a desktop browser on simulated 4G with the processor slowed four times, without the saved copy, against a relay on the same Mac (medians):
+
+| | Before | After |
+| --- | --- | --- |
+| Loaded before the picture | 102 KB | 88 KB |
+| First paint | 628–644 ms | 644 ms |
+| Time to picture | 1914–2015 ms | 1927 ms |
+
+So there is less to load, but no real gain in time.
+
+- **Frames:** one late frame (33 ms), the first time the panel opens; none after that, with the processor slowed four times.
+- **Layout and contrast:** nothing overflows or is cut off, no button is under 44 points and no text is under 4.5:1, on seven pages in light mode at 320, 360, 390 and 430 wide and two landscape sizes, and in dark mode at 390.
+- **Reduce Motion:** nothing moves. **VoiceOver:** every control has a name in the browser's accessibility tree; VoiceOver itself wasn't run.
+- **iPhone simulator, Safari:** the drawer, its letters and search, swipe to download, and half to full height work.
+
+**Known gap:** text sizes are fixed, so the phone's larger-text setting changes nothing.
+
+**Needs a real iPhone:** 10 minutes of use for heat and battery, the feel of every gesture, and frames during motion.
 
 ## Risks
 

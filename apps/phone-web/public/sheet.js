@@ -1,13 +1,15 @@
 // Every layer that opens over the picture: the menu, the pages (Files, Desktops & Windows, Tell Me When…) and questions.
 // They rise from the bottom and leave the same way. A finger can pull one down from anywhere once its content is at the
 // top, let it go at any speed, and catch it again on the way. A page opened from the menu slides in over it from the
-// right, and goes back the same way.
+// right, and goes back the same way. A `half` page leaves the picture in view; pulling its header up makes it full height.
 
 import { createSpeed, createSpring, resist } from './motion.js';
 
 const SLOP_PX = 7;
 const EDGE_PX = 28;
 const CLOSE_PX = 150;
+/** Pulling a half page's header this far changes its height. */
+const GROW_PX = 36;
 // How much of the finger's speed (per second) counts towards where it was going.
 const CARRY = 0.22;
 const LEAVE_MS = 240;
@@ -51,7 +53,21 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
   let place = 0;         // how far it's pulled, down or (going back) to the right
 
   const isPage = element.classList.contains('sheet');
+  const isHalf = element.classList.contains('half');
   const travel = () => innerHeight - element.offsetTop;
+  const canGrow = () => isHalf && !matchMedia('(orientation: landscape)').matches;
+
+  /** Between half and full height: it takes its new shape at once, then travels there from where the finger left it. */
+  function setTall(tall) {
+    const before = element.getBoundingClientRect().top;
+    pulled.stop();
+    element.classList.toggle('tall', tall);
+    letGo(element, backdrop);
+    sheet.moved(1, false);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    element.animate({ transform: [`translateY(${before - element.getBoundingClientRect().top}px)`, 'none'] },
+      { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  }
 
   function pull(y) {
     place = y;
@@ -95,7 +111,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     pulled.stop();
     leaving = false;
     element.hidden = true;
-    element.classList.remove('from-menu');
+    element.classList.remove('from-menu', 'tall');
     delete element.dataset.under;
     letGo(element);
     if (under) under.drop();
@@ -219,7 +235,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     /** Put away without moving: something else covers it. */
     drop() {
       open.delete(sheet);
-      element.classList.remove('open', 'behind', 'from-menu');
+      element.classList.remove('open', 'behind', 'from-menu', 'tall');
       delete element.dataset.under;
       element.hidden = true;
       letGo(element);
@@ -243,6 +259,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     drag = {
       x, y, from: 0, mode: null, wasLeaving: onWayOut, speed: createSpeed(),
       edge: !!under && x < EDGE_PX && edgeIsOurs(),
+      up: heading && canGrow() && !element.classList.contains('tall'),
       down: onWayOut || heading || !(target.closest('[data-own-drag], input, textarea') || scrolled(target, element))
     };
     drag.speed.add(y);
@@ -261,7 +278,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     const dy = y - drag.y;
     if (!drag.mode) {
       const sideways = Math.abs(dx) > Math.abs(dy);
-      const ours = sideways ? drag.edge && dx > 0 : drag.down && dy > 0;
+      const ours = sideways ? drag.edge && dx > 0 : dy > 0 ? drag.down : drag.up;
       const far = Math.hypot(dx, dy);
       // A tap is never perfectly still, so the first few pixels decide nothing.
       if (far < SLOP_PX) return ours && far > 3;
@@ -278,7 +295,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     }
     const back = drag.mode === 'back';
     drag.speed.add(back ? x : y);
-    const to = drag.from + (back ? x - drag.x : y - drag.y);
+    const to = drag.to = drag.from + (back ? x - drag.x : y - drag.y);
     if (back) slide(Math.max(0, to));
     else pull(to < 0 ? resist(to, 24) : to);
     return true;
@@ -305,6 +322,15 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
           gone();
         }, leavingAt(speed));
       } else slid.to(0, speed, () => letGo(element, menu.element));
+      return true;
+    }
+    if (!cancelled && was.up && (was.to < -GROW_PX || speed < -400)) {
+      setTall(true);
+      return true;
+    }
+    // From full height a short pull only goes back to half; a long or fast one closes it.
+    if (!cancelled && canGrow() && element.classList.contains('tall') && place > GROW_PX && going < travel() * 0.6) {
+      setTall(false);
       return true;
     }
     // Caught and let go without a pull: it carries on out.
@@ -357,6 +383,23 @@ export function showContent(box, ...nodes) {
   const waited = box.querySelector('.waiting');
   box.replaceChildren(...nodes);
   if (waited) box.animate?.({ opacity: [0, 1] }, { duration: 150, easing: 'ease-out' });
+}
+
+/** When there's nothing to show: what happened and, if something helps, one button that does it. */
+export function showProblem(box, text, label = '', act = null, image = 'info') {
+  const problem = document.createElement('div');
+  problem.className = 'problem';
+  problem.setAttribute('role', 'status');
+  const words = document.createElement('p');
+  words.textContent = text;
+  problem.append(icon(image), words);
+  if (act) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.addEventListener('click', act);
+    problem.append(button);
+  }
+  showContent(box, problem);
 }
 
 /** An icon from the set drawn at the top of index.html. */

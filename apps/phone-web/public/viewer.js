@@ -6,15 +6,14 @@ import {
 import { createLock } from '/lock.js';
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
-import { createFiles } from '/files.js';
 import { createScreens } from '/screens.js';
 import { createAutoQuality } from '/quality.js';
 import { createMac } from '/mac.js';
 import { createLevels } from '/levels.js';
-import { createView } from '/view.js';
-import { createWatch } from '/watch.js';
+import { createLater } from '/later.js';
+import { createBell } from '/bell.js';
 import { createDesktops } from '/desktops.js';
-import { createActions } from '/actions.js';
+import { createCurtain } from '/curtain.js';
 import { createSound, tuned } from '/sound.js';
 import { createMacs } from '/macs.js';
 import { createSheet, icon } from '/sheet.js';
@@ -46,13 +45,28 @@ const pairCodeLine = document.querySelector('#pair-code');
 const unlockButton = document.querySelector('#unlock');
 const mediaTiles = document.querySelector('#media');
 const levelTiles = document.querySelector('#levels');
-const files = createFiles({ toast: (...message) => toast(...message) });
-const screens = createScreens({ toast: (...message) => toast(...message) });
+const say = (...message) => toast(...message);
 const mac = createMac();
-createView({ mac });
-createActions({ mac, toast: (...message) => toast(...message) });
-const desktops = createDesktops({ mac, toast: (...message) => toast(...message), onPlace: place => showPlace(place) });
-const watching = createWatch({ mac, video, toast: (...message) => toast(...message) });
+const screens = createScreens({ mac, toast: say });
+const desktops = createDesktops({ mac, screens, toast: say, pictureBox: () => pictureBox(), onPlace: place => showPlace(place) });
+const bell = createBell({ mac, toast: say });
+createCurtain({ mac, toast: say });
+
+// These pages' scripts come after the picture.
+const later = createLater({ mac, toast: say });
+let filesChannel = null;
+const filesButton = document.querySelector('#files');
+const files = later.page(filesButton, async () => {
+  const page = (await import('/files.js')).createFiles({ toast: say });
+  if (filesChannel) page.attach(filesChannel);
+  return page;
+});
+later.page(document.querySelector('#actions'), async () => (await import('/actions.js')).createActions({ mac, toast: say }), 'actions');
+later.page(document.querySelector('#view'), async () => (await import('/view.js')).createView({ mac }), 'view');
+later.page(document.querySelector('#watch'), async () => {
+  const page = (await import('/watch.js')).createWatch({ mac, screens, video, toast: say, onWatching: bell.show });
+  return { open: () => bell.isWatching ? bell.offerStop() : page.open() };
+}, 'watch');
 const sound = createSound({
   mac, toast: (...message) => toast(...message),
   openChannel: () => peer?.createDataChannel('sound', { ordered: false, maxRetransmits: 0 }) ?? null
@@ -144,11 +158,18 @@ zoomReset.addEventListener('click', () => controls.resetZoom());
 
 // MARK: Control panel
 
+/** Where the Mac's picture is on this screen when nothing has moved it. */
+function pictureBox() {
+  if (!video.videoWidth) return null;
+  const scale = Math.min(video.offsetWidth / video.videoWidth, video.offsetHeight / video.videoHeight);
+  const [width, height] = [video.videoWidth * scale, video.videoHeight * scale];
+  return { left: (video.offsetWidth - width) / 2, top: (video.offsetHeight - height) / 2, width, height };
+}
+
 /** How far the picture moves up so the Mac stays in view above the panel: only as much as it needs, and as there's room for. */
 function liftFor(panelHeight) {
   if (!video.videoWidth || matchMedia('(orientation: landscape)').matches) return 0;
-  const height = video.videoHeight * Math.min(video.offsetWidth / video.videoWidth, video.offsetHeight / video.videoHeight);
-  const top = (video.offsetHeight - height) / 2;
+  const { top, height } = pictureBox();
   const room = top - parseFloat(getComputedStyle(topbar).top);
   return Math.max(0, Math.min(room, top + height + 10 - (innerHeight - panelHeight)));
 }
@@ -160,6 +181,8 @@ const menuSheet = createSheet(document.querySelector('#menu'), {
   }
 });
 const menu = menuSheet.element;
+// Half-height pages are as tall as the panel they come from, so the picture stays where it is.
+new ResizeObserver(() => menu.offsetHeight && document.documentElement.style.setProperty('--half', `${menu.offsetHeight}px`)).observe(menu);
 const levels = createLevels({ mac, toast: (...message) => toast(...message), isOpen: () => menuSheet.isOpen });
 const settings = createSheet(document.querySelector('#settings-sheet'));
 document.querySelector('#settings').addEventListener('click', settings.open);
@@ -321,14 +344,22 @@ const TOAST_ICONS = { done: 'check', error: 'warning', info: 'info' };
 function toast(message, kind = 'done') {
   const text = document.createElement('span');
   text.textContent = message;
-  toastLine.replaceChildren(icon(TOAST_ICONS[kind]), text);
-  showToast(kind);
+  showToast(kind, icon(TOAST_ICONS[kind]), text);
 }
 
-function showToast(kind) {
+/** One capsule: while it's up, new words take the old ones' place and it changes its width to fit. */
+function showToast(kind, ...parts) {
+  const before = toastLine.hidden || toastLine.classList.contains('leaving') ? 0 : toastLine.offsetWidth;
+  if (parts.length) toastLine.replaceChildren(...parts);
   toastLine.dataset.kind = kind;
   toastLine.classList.remove('leaving');
   toastLine.hidden = false;
+  const after = toastLine.offsetWidth;
+  if (before && parts.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const motion = { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+    if (before !== after) toastLine.animate({ width: [`${before}px`, `${after}px`] }, motion);
+    for (const part of parts) part.animate({ opacity: [0, 1] }, motion);
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastLine.classList.add('leaving');
@@ -341,16 +372,18 @@ function showPlace(place) {
   let dots = toastLine.querySelector('.dots');
   if (!place) return void (toastLine.hidden ||= !!dots);
   const { name = '', at, of } = place;
-  if (toastLine.hidden || dots?.childElementCount !== of) {
+  const fresh = toastLine.hidden || dots?.childElementCount !== of;
+  const text = fresh ? document.createElement('span') : toastLine.lastElementChild;
+  if (fresh) {
     dots = document.createElement('span');
     dots.className = 'dots';
     dots.setAttribute('aria-hidden', 'true');
     dots.append(...Array.from({ length: of }, () => document.createElement('i')));
-    toastLine.replaceChildren(dots, document.createElement('span'));
   }
   [...dots.children].forEach((dot, index) => dot.classList.toggle('here', index === at));
-  if (name) toastLine.lastElementChild.textContent = name;
-  showToast('place');
+  if (name) text.textContent = name;
+  if (fresh) showToast('place', dots, text);
+  else showToast('place');
 }
 
 // The top bar fades while unused so it covers less of the Mac's screen.
@@ -369,7 +402,7 @@ let nextClipboardId = 1;
 function onChannelMessage({ data }) {
   let message;
   try { message = JSON.parse(data); } catch { return; }
-  if (screens.handle(message) || mac.handle(message) || watching.handle(message)) return;
+  if (screens.handle(message) || mac.handle(message) || bell.handle(message)) return;
   if (message.t === 'clip' && clipboardRequests.has(message.id)) {
     clipboardRequests.get(message.id)(message);
     clipboardRequests.delete(message.id);
@@ -554,6 +587,7 @@ let leaving = null;
 function reveal() {
   releasePicture();
   trouble = null;
+  later.fetchAll();
   if (panel.hidden || leaving) return;
   topbar.hidden = false;
   wakeTopbar();
@@ -712,7 +746,11 @@ async function session(pairing) {
     viewOnly = false;
     connection = peer = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...turnServers(offer.ice)] });
     connection.ondatachannel = ({ channel }) => {
-      if (channel.label === 'files') return files.attach(channel);
+      if (channel.label === 'files') {
+        filesChannel = channel;
+        filesButton.hidden = false;
+        return files.now?.attach(channel);
+      }
       controls.attach(channel);
       screens.attach(channel);
       inputChannel = channel;
@@ -751,7 +789,9 @@ async function session(pairing) {
   } finally {
     if (!stopped && !endedByMac) holdPicture();
     controls.detach({ hold: resuming });
-    files.detach();
+    filesChannel = null;
+    filesButton.hidden = true;
+    files.now?.detach();
     screens.detach();
     mac.detach();
     sound.attach(null);
@@ -967,13 +1007,13 @@ async function main() {
       // The Mac's owner removed this phone: the old pairing can never work again, so go straight to scanning.
       await forgetPairing(pairing.macId);
       await macs.use(null);
-      files.close();
+      files.now?.close();
       screens.detach();
       show('Your Mac removed this phone. To connect again, click Pair a Phone on your Mac and scan the code.', true);
       return;
     }
     if (stopped || endedByMac) {
-      files.close();
+      files.now?.close();
       screens.detach();
       show(stopped ? 'You disconnected from your Mac.' : endMessage(), false, { busy: false, state: 'off' });
       button.textContent = 'Connect';

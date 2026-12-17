@@ -22,13 +22,11 @@
   <link rel="modulepreload" href="/mac.js">
   <link rel="modulepreload" href="/levels.js">
   <link rel="modulepreload" href="/relay.js">
-  <link rel="modulepreload" href="/files.js">
-  <link rel="modulepreload" href="/sha256.js">
   <link rel="modulepreload" href="/screens.js">
   <link rel="modulepreload" href="/desktops.js">
-  <link rel="modulepreload" href="/view.js">
-  <link rel="modulepreload" href="/watch.js">
-  <link rel="modulepreload" href="/actions.js">
+  <link rel="modulepreload" href="/later.js">
+  <link rel="modulepreload" href="/bell.js">
+  <link rel="modulepreload" href="/curtain.js">
   <link rel="modulepreload" href="/sound.js">
   <link rel="modulepreload" href="/macs.js">
   <link rel="modulepreload" href="/lock.js">
@@ -46,6 +44,7 @@
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1L19 9M19 4.5V9h-4.5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
     <symbol id="i-curtain" viewBox="0 0 24 24"><path d="M4 4l16 16M9.5 6.2A9.7 9.7 0 0 1 12 5.9c4.5 0 7.8 3.4 9 6.1a11.6 11.6 0 0 1-2.8 3.7M14.6 17.6a9.2 9.2 0 0 1-2.6.4c-4.5 0-7.8-3.3-9-6a11.8 11.8 0 0 1 3.4-4.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z"/></symbol>
     <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 15 12 8.5l3.5 6.5M9.8 13h4.4"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.3a2 2 0 0 1 1.5.7L11.5 7h7A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
@@ -161,6 +160,7 @@
   <p id="stats" hidden></p>
   <div id="topbar" hidden>
     <button id="zoom-reset" hidden aria-label="Reset zoom">1×</button>
+    <button id="watching" hidden aria-label="Your Mac is watching. Stop or keep watching"><svg class="icon"><use href="#i-bell"/></svg></button>
     <span class="spacer"></span>
     <button id="more" class="more" aria-label="Menu" aria-haspopup="dialog">•••</button>
   </div>
@@ -208,11 +208,11 @@
     <div class="controls">
       <div class="tiles three" id="pages">
       <button id="desktops" data-page hidden><svg class="icon"><use href="#i-desktops"/></svg><span class="name">Desktops</span></button>
-      <button id="actions" data-page hidden><svg class="icon"><use href="#i-bolt"/></svg><span class="name">Open &amp; Run</span></button>
+      <button id="actions" data-page hidden><svg class="icon"><use href="#i-apps"/></svg><span class="name">Open &amp; Run</span></button>
       <button id="files" data-page hidden><svg class="icon"><use href="#i-folder"/></svg><span class="name">Files</span></button>
       <button id="view" data-page hidden><svg class="icon"><use href="#i-phone-view"/></svg><span class="name">Phone View</span></button>
       <button id="watch" data-page hidden><svg class="icon"><use href="#i-bell"/></svg><span class="name">Tell Me When</span><span class="state" id="watch-state" hidden>On</span></button>
-      <button id="screens" data-page hidden><svg class="icon"><use href="#i-display"/></svg><span class="name">Screen</span></button>
+      <button id="screens" data-page hidden><svg class="icon"><use href="#i-display"/></svg><span class="name">Picture</span></button>
       </div>
       <div class="tiles three" id="session">
         <button id="settings" data-page><span class="name">Settings</span></button>
@@ -237,32 +237,34 @@
       <button id="macs"><svg class="icon"><use href="#i-display"/></svg><span class="name">Your Macs</span><span class="state" id="mac-now"></span><svg class="icon chevron"><use href="#i-chevron"/></svg></button>
     </div>
   </section>
-  <section id="screens-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Choose what your Mac shows" hidden>
+  <section id="screens-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Picture" hidden>
     <header data-drag>
       <span class="grabber" aria-hidden="true"></span>
       <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
-      <h2>Screen &amp; Picture</h2>
+      <h2>Picture</h2>
       <button id="screens-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <p id="screens-note" role="status" hidden></p>
     <div id="screens-list"></div>
-    <h3>Picture</h3>
+    <p id="screens-note" role="status" hidden></p>
+    <h3>Sharpness</h3>
     <ul class="choices" id="quality">
       <li><button class="entry" data-quality="auto" aria-pressed="true"><span class="name">Automatic</span><span class="detail" id="quality-now">Sharp, or Fast while the network struggles.</span></button></li>
       <li><button class="entry" data-quality="sharp" aria-pressed="false"><span class="name">Sharp</span><span class="detail">Every pixel. Best on Wi-Fi.</span></button></li>
       <li><button class="entry" data-quality="fast" aria-pressed="false"><span class="name">Fast</span><span class="detail">Less detail, less delay. Best on mobile data.</span></button></li>
     </ul>
   </section>
-  <section id="view-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Phone View" hidden>
+  <section id="view-sheet" class="sheet half" role="dialog" aria-modal="true" aria-label="Phone View" hidden>
     <header data-drag>
       <span class="grabber" aria-hidden="true"></span>
       <button class="round" data-back aria-label="Back"><svg class="icon"><use href="#i-back"/></svg></button>
       <div class="who"><h2 id="view-title">Phone View</h2><p id="view-app">The window in front on your Mac</p></div>
       <button id="view-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <p id="view-note" class="note" role="status" hidden></p>
+    <div class="finder">
     <div id="view-parts" class="segments" role="group" aria-label="Part of the window" hidden></div>
     <label class="search" id="view-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="view-filter" type="search" placeholder="Find in this window" aria-label="Find in this window" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    </div>
+    <p id="view-note" class="note" role="status" hidden></p>
     <div id="view-items"></div>
   </section>
   <section id="macs-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Your Macs" hidden>
@@ -282,8 +284,15 @@
       <h2>Open &amp; Run</h2>
       <button id="actions-close" class="round" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
-    <label class="search" id="actions-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="actions-filter" type="search" placeholder="Apps and Shortcuts" aria-label="Filter apps and Shortcuts" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
-    <p id="actions-note" class="note" role="status" hidden></p>
+    <div class="finder">
+    <label class="search" id="actions-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="actions-filter" type="search" placeholder="Search apps and Shortcuts" aria-label="Search apps and Shortcuts" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+    <div id="actions-tabs" class="segments" role="group" aria-label="Show" hidden>
+      <button data-kind="app" aria-pressed="true">Apps</button>
+      <button data-kind="shortcut" aria-pressed="false">Shortcuts</button>
+    </div>
+    <p id="actions-note" class="note" role="alert" hidden></p>
+    </div>
+    <div id="actions-letters" data-own-drag aria-hidden="true" hidden></div>
     <div id="actions-list"></div>
   </section>
   <section id="watch-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Tell Me When" hidden>
@@ -321,7 +330,7 @@
     </header>
     <p id="desktops-note" class="note" role="status" hidden></p>
     <ul id="desktops-maps" aria-label="Desktops and full-screen apps"></ul>
-    <p class="note">Or swipe left or right on the picture with three fingers.</p>
+    <p class="note" id="desktops-hint" hidden>Or swipe left or right on the picture with three fingers.</p>
     <div id="desktops-windows"></div>
   </section>
   <section id="files-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Files on your Mac" hidden>
@@ -335,8 +344,9 @@
     <nav id="files-path" aria-label="Folder path" hidden></nav>
     <p id="files-warning" role="note" hidden><svg class="icon"><use href="#i-warning"/></svg><span>Your whole Mac is shared. Anything you open, download or upload here is real; take care when replacing files.</span></p>
     <ul id="transfers" aria-label="Transfers" hidden></ul>
-    <label id="files-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="files-filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    <div class="finder"><label id="files-search" hidden><svg class="icon"><use href="#i-search"/></svg><input id="files-filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label></div>
     <p id="files-note" role="status" hidden></p>
+    <div id="files-problem"></div>
     <ul id="files-list"></ul>
     <div id="files-end" aria-hidden="true"></div>
     <input id="files-pick" type="file" multiple hidden>
