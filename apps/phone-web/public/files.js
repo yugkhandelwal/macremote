@@ -286,7 +286,7 @@ export function createFiles({ toast }) {
     place = next;
     const shown = place;
     upload.hidden = !place;
-    back.setAttribute('aria-label', place ? 'Back' : 'Back to menu');
+    back.setAttribute('aria-label', place ? 'Back' : 'Back to control panel');
     element.classList.toggle('deeper', !!place);
     title.textContent = place ? (place.path.at(-1) ?? place.folder.name) : 'Files';
     warning.hidden = !place?.folder.whole;

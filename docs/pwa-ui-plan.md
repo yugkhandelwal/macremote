@@ -1,6 +1,6 @@
 # Phone app: interface and motion plan
 
-17 December 2026, for 0.9.1. Phases 1 and 2 are built on the `pwa-motion` branch and not deployed; 3 to 5 are still to do. Every feature stays; some move to a better place.
+17 December 2026, for 0.9.1. Phases 1 to 3 are built on the `pwa-motion` branch and not deployed; 4 and 5 are still to do. Every feature stays; some move to a better place.
 
 ## How it was checked
 
@@ -127,6 +127,8 @@ Nothing loops while the picture is live. With Reduce Motion, movement becomes a 
 - Key bar, Face ID and Switch Mac go into **Settings**. Lock and Disconnect are always visible at the bottom.
 - The sliders need a small addition to the Mac app. Older Macs keep the step buttons, and displays that don't report brightness do too.
 - Fixes 2, 3, 7. *Done when everything used daily is reachable without scrolling on a 390 × 844 screen.*
+
+**Built.** The panel is 508 of 844 points and nothing in it needs scrolling at 390 × 844. Settings has the phone's own switches. The sliders need the next Mac app; older ones show step buttons.
 
 ### Phase 4. Each page
 - **Desktops & Windows:** takes over the window list. Choosing a map makes it grow into the picture. Each window offers "Go to" and "Show only this".

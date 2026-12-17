@@ -10,6 +10,7 @@ import { createFiles } from '/files.js';
 import { createScreens } from '/screens.js';
 import { createAutoQuality } from '/quality.js';
 import { createMac } from '/mac.js';
+import { createLevels } from '/levels.js';
 import { createView } from '/view.js';
 import { createWatch } from '/watch.js';
 import { createDesktops } from '/desktops.js';
@@ -44,6 +45,7 @@ const toggleKeys = document.querySelector('#toggle-keys');
 const pairCodeLine = document.querySelector('#pair-code');
 const unlockButton = document.querySelector('#unlock');
 const mediaTiles = document.querySelector('#media');
+const levelTiles = document.querySelector('#levels');
 const files = createFiles({ toast: (...message) => toast(...message) });
 const screens = createScreens({ toast: (...message) => toast(...message) });
 const mac = createMac();
@@ -140,16 +142,34 @@ const controls = createControls({
 
 zoomReset.addEventListener('click', () => controls.resetZoom());
 
-// MARK: Menu
+// MARK: Control panel
 
-const menuSheet = createSheet(document.querySelector('#menu'), { backdrop: document.querySelector('#menu-backdrop') });
+/** How far the picture moves up so the Mac stays in view above the panel: only as much as it needs, and as there's room for. */
+function liftFor(panelHeight) {
+  if (!video.videoWidth || matchMedia('(orientation: landscape)').matches) return 0;
+  const height = video.videoHeight * Math.min(video.offsetWidth / video.videoWidth, video.offsetHeight / video.videoHeight);
+  const top = (video.offsetHeight - height) / 2;
+  const room = top - parseFloat(getComputedStyle(topbar).top);
+  return Math.max(0, Math.min(room, top + height + 10 - (innerHeight - panelHeight)));
+}
+const menuSheet = createSheet(document.querySelector('#menu'), {
+  onMove(shown, byHand) {
+    stage.style.transition = byHand ? 'none' : shown ? 'transform var(--standard) var(--ease-smooth)' : 'transform var(--leave) var(--ease-smooth)';
+    const lift = shown ? liftFor(menu.offsetHeight) * shown : 0;
+    stage.style.transform = lift ? `translateY(${-lift}px)` : '';
+  }
+});
 const menu = menuSheet.element;
+const levels = createLevels({ mac, toast: (...message) => toast(...message), isOpen: () => menuSheet.isOpen });
+const settings = createSheet(document.querySelector('#settings-sheet'));
+document.querySelector('#settings').addEventListener('click', settings.open);
+document.querySelector('#settings-close').addEventListener('click', settings.close);
 const guide = createSheet(document.querySelector('#guide'), { onClosed: () => localStorage.setItem('guide', 'seen') });
 document.querySelector('#guide-close').addEventListener('click', guide.close);
 
 /** Shows only the menu items that work right now. */
 function offerControl(control) {
-  clipboardButtons.hidden = toggleKeys.hidden = mediaTiles.hidden = !control;
+  clipboardButtons.hidden = levelTiles.hidden = mediaTiles.hidden = toggleKeys.closest('label').hidden = !control;
 }
 
 function showMenuDetail() {
@@ -159,34 +179,36 @@ function showMenuDetail() {
 function openMenu() {
   showMenuDetail();
   menuSheet.open();
+  levels.look();
 }
 const closeMenu = menuSheet.close;
 document.querySelector('#more').addEventListener('click', openMenu);
 document.querySelector('#menu-close').addEventListener('click', closeMenu);
-// Every menu item closes the menu (each also has its own listener), except those that open a page over it, the
-// switches, and the sound and brightness tiles, which stay so they can be tapped several times.
+// Every button closes the panel (each also has its own listener), except those that open a page over it, the ones that
+// stay lit, and the sound, brightness and music buttons, which can be tapped again and again.
 menu.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.media) {
-    controls.media(button.dataset.media);
+    if (button.dataset.media !== 'mute' || !levels.toggleMute()) controls.media(button.dataset.media);
     return;
   }
-  if (button.getAttribute('role') !== 'switch' && !button.querySelector('.chevron')) closeMenu();
+  if (button.getAttribute('role') !== 'switch' && !('page' in button.dataset)) closeMenu();
 });
 
 // The key bar can be hidden for more room; the floating ••• button stays for the menu.
 let keysHidden = localStorage.getItem('keys') === 'hidden';
 function showKeys() {
   document.body.classList.toggle('keys-hidden', keysHidden);
-  toggleKeys.setAttribute('aria-checked', String(!keysHidden));
+  toggleKeys.checked = !keysHidden;
 }
-toggleKeys.addEventListener('click', () => {
-  keysHidden = !keysHidden;
+toggleKeys.addEventListener('change', () => {
+  keysHidden = !toggleKeys.checked;
   localStorage.setItem('keys', keysHidden ? 'hidden' : 'shown');
   showKeys();
 });
 showKeys();
+if (!('switch' in HTMLInputElement.prototype)) document.documentElement.classList.add('no-switch');
 
 // One row of keys by default, all of them with the arrow or a swipe up. People who knew the full bar start with it.
 const allKeysButton = document.querySelector('#all-keys');

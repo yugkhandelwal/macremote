@@ -858,7 +858,7 @@ final class RemoteController {
     }
 
     /// What the phone may ask for besides input, sent with `mode` so a page never offers what this Mac can't do.
-    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound", "icons"] + (Desktops.isAvailable ? ["spaces"] : [])
+    nonisolated static let abilities = ["view", "watch", "curtain", "actions", "sound", "icons", "levels"] + (Desktops.isAvailable ? ["spaces"] : [])
 
     /// The phone's requests that have an answer. Only phones that control this Mac right now get this far.
     private func handleAsk(_ message: [String: Any], session: Session, reply: @escaping ([String: Any]) -> Void) {
@@ -867,7 +867,7 @@ final class RemoteController {
             session.phoneView(testMode).read(known: (message["g"] as? NSNumber)?.intValue, reply: reply)
         case "view-do":
             session.phoneView(testMode).act(message, reply: reply)
-        case "curtain", "watch", "watch-state", "watch-stop", "actions", "icon", "open", "shortcut", "lock", "sound", "spaces", "space":
+        case "curtain", "watch", "watch-state", "watch-stop", "actions", "icon", "open", "shortcut", "lock", "sound", "levels", "spaces", "space":
             Task {
                 do { reply(try await perform(message, session: session)) } catch { reply(["error": error.localizedDescription]) }
             }
@@ -893,6 +893,8 @@ final class RemoteController {
         case "sound":
             session.soundTrack?.set(on: message["on"] as? Bool ?? false)
             return [:]
+        case "levels":
+            return levels.answer(message, display: shownDisplay(session))
         case "spaces":
             return desktops(session).list(on: shownDisplay(session))
         case "space":
@@ -928,6 +930,8 @@ final class RemoteController {
             return [:]
         }
     }
+
+    private lazy var levels = Levels(testMode: testMode)
 
     private func desktops(_ session: Session) -> Desktops {
         if let desktops = session.desktops { return desktops }

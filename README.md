@@ -48,8 +48,8 @@ The phone app is a web page you add to your Home Screen, so there's no App Store
   <img src="docs/images/phone-control.png" width="720" alt="The phone in landscape showing the Mac's desktop, with the key rail on the right">
 </p>
 
-- **••• menu:** volume, brightness and music; Copy and Paste; Screen & Picture (display, window, and Automatic, Sharp or Fast); Files; hide the key bar; Face ID lock; Disconnect.
-- **Several Macs:** pair one phone with more than one Mac that uses the same relay, and switch between them in the menu.
+- **••• control panel:** volume and brightness sliders, music, Copy and Paste, every feature, Lock and Disconnect, with the Mac still in view above it. Hiding the key bar, the Face ID lock and your Macs are in its **Settings**.
+- **Several Macs:** pair one phone with more than one Mac that uses the same relay, and switch between them in ••• → Settings → Your Macs.
 - **Key bar:** Type opens the keyboard. Trackpad switches between moving the pointer and tapping where you point. Modifier keys stay pressed for the next key or click.
 - **Reconnects by itself:** when you switch from Wi-Fi to mobile data, or come back to the app.
 - **Updates itself:** the app reloads when a new version of the phone page is deployed.

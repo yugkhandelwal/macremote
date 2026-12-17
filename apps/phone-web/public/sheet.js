@@ -40,11 +40,12 @@ function scrolled(target, sheet) {
   return false;
 }
 
-/** `onEdge` answers a swipe from the left edge itself, when it returns true (Files goes up a folder). */
-export function createSheet(element, { backdrop = document.querySelector('#menu-backdrop'), onClosed = () => {}, onEdge = () => false } = {}) {
+/** `onMove(shown, byHand)` follows how far the sheet is in, 0 to 1, for what moves along with it.
+    `onEdge` answers a swipe from the left edge itself, when it returns true (Files goes up a folder). */
+export function createSheet(element, { backdrop = document.querySelector('#menu-backdrop'), onClosed = () => {}, onMove = () => {}, onEdge = () => false } = {}) {
   let opener = null;
   let hideTimer = null;
-  let under = null;      // the menu, while this page lies over it
+  let under = null;      // the menu, or the page, that this one lies over
   let leaving = false;
   let drag = null;
   let place = 0;         // how far it's pulled, down or (going back) to the right
@@ -56,7 +57,9 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     place = y;
     element.style.transform = `translate3d(0, ${y}px, 0)`;
     element.style.opacity = '1';
-    if (backdrop) backdrop.style.opacity = String(Math.min(1, Math.max(0, 1 - y / travel())));
+    const shown = Math.min(1, Math.max(0, 1 - y / travel()));
+    if (backdrop) backdrop.style.opacity = String(shown);
+    sheet.moved(shown, true);
   }
   function slide(x) {
     place = x;
@@ -107,14 +110,16 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
   function start() {
     leaving = true;
     open.delete(sheet);
-    if (under) open.delete(under);
     element.classList.remove('open', 'from-menu');
-    if (under) under.element.hidden = true;
+    for (const below of sheet.below()) {
+      open.delete(below);
+      below.element.hidden = true;
+    }
     if (![...open].some(other => other.backdrop === backdrop)) backdrop?.classList.remove('open');
     shieldPage();
     if (element.contains(document.activeElement)) {
       element.blur();
-      if (!open.size) (under ?? sheet).focusOpener();
+      if (!open.size) (sheet.below().at(-1) ?? sheet).focusOpener();
     }
   }
 
@@ -129,7 +134,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     if (backdrop) backdrop.style.opacity = dim;
     pull(Math.max(0, at));
     leaving = false;
-    if (under) open.add(under);
+    for (const below of sheet.below().reverse()) open.add(below);
     open.add(sheet);
     element.classList.add('open');
     backdrop?.classList.add('open');
@@ -141,13 +146,19 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     backdrop,
     get isOpen() { return open.has(sheet); },
     focusOpener: focusBack,
+    /** Everything this lies over, nearest first. */
+    below: () => under ? [under, ...under.below()] : [],
+    moved(shown, byHand) {
+      onMove(shown, byHand);
+      under?.moved(shown, byHand);
+    },
 
     open() {
       if (sheet.isOpen) return;
       if (leaving) gone();
       const below = [...open].at(-1);
       opener = document.activeElement;
-      if (isPage && below && !below.element.classList.contains('sheet') && below.backdrop === backdrop) under = below;
+      if (isPage && below?.backdrop === backdrop) under = below;
       element.classList.toggle('from-menu', !!under);
       if (under) element.dataset.under = '';
       open.add(sheet);
@@ -159,6 +170,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
       element.classList.add('open');
       backdrop?.classList.add('open');
       under?.element.classList.add('behind');
+      if (!under) sheet.moved(1, false);
       shieldPage();
       // Focus the sheet itself, so screen readers start there without a focus ring on the first button.
       element.focus({ preventScroll: true });
@@ -172,6 +184,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
       if (over) return over.forgetMenu();
       pulled.stop();
       slid.stop();
+      sheet.moved(0, false);
       start();
       letGo(element);
       if (backdrop && !backdrop.classList.contains('open')) letGo(backdrop);
@@ -206,9 +219,14 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     /** Put away without moving: something else covers it. */
     drop() {
       open.delete(sheet);
-      element.classList.remove('open', 'behind');
+      element.classList.remove('open', 'behind', 'from-menu');
+      delete element.dataset.under;
       element.hidden = true;
       letGo(element);
+      under?.drop();
+      under = null;
+      onMove(0, true);
+      onClosed();
     }
   };
 

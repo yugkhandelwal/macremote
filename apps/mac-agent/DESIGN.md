@@ -192,7 +192,7 @@ Motion tokens live in `Theme.swift`: **quick** (snappy, 0.18 s) for hover and pr
 - **Hover:** cards lift 1 pt, rows tint. Reduce Motion keeps the tint and shadow only.
 - **Session banner** arrives wide, shrinks after 5 seconds to a live dot and the phone's name, and opens again under the pointer.
 - **Phone app:** every layer over the picture is a sheet from `sheet.js`: it rises from the bottom, follows a finger dragged down, and closes with Esc. Icons come from one 24-unit, 1.8-stroke set in `index.html`. During a short drop the last picture stays, dimmed, under "Reconnecting…"; the connect screen returns after 12 seconds.
-- **Phone menu:** pages come first, then switches, then Switch Mac, Lock Mac and Disconnect. Anything the connected Mac can't do is left out, not greyed out.
+- **Phone control panel:** dark in both appearances, half height, with the Mac's picture moved up above it. Copy, levels and music come first, then Sound and Curtain (lit while on), the six pages, and Settings, Lock and Disconnect. Anything the connected Mac can't do is left out, not greyed out; a level it can't set gets step buttons in the slider's place. A slider moves as far as the finger does and never jumps to it.
 - **Phone View** uses the same lists and cards as the rest of the phone app. It never imitates the look of Mac controls.
 - **Privacy Curtain** is black, with one symbol, who is using the Mac and how to end it. It appears only once it's known to be out of the phone's picture.
 - **Tell Me When** dims everything outside the chosen part of the picture; its panel takes the bottom in portrait and the corner in landscape.

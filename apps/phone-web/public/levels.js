@@ -1,0 +1,128 @@
+// The Mac's volume and brightness as sliders that show where they really are. A level the Mac can't set (sound over
+// HDMI, many external displays), or a Mac older than 0.9.2, gets step buttons in the same place.
+
+const LOOK_MS = 2000;
+const KEY_STEP = 1 / 16; // as the keys on a Mac
+
+/** Where a slider goes when a finger has moved `pixels` along a track `width` wide. It never jumps to the finger. */
+export function dragged(from, pixels, width) {
+  return Math.min(1, Math.max(0, from + pixels / Math.max(1, width)));
+}
+
+/** Sends only the newest value, and the next one once the last was answered, so a slow network never builds a queue. */
+export function createSender(send) {
+  let next = null;
+  let sending = false;
+  return async function push(fields) {
+    next = { ...next, ...fields };
+    if (sending) return;
+    sending = true;
+    while (next) {
+      const now = next;
+      next = null;
+      await send(now);
+    }
+    sending = false;
+  };
+}
+
+export function createLevels({ mac, toast, isOpen }) {
+  const mute = document.querySelector('[data-media="mute"]');
+  const levels = [...document.querySelectorAll('[data-level]')].map(box => ({
+    box, name: box.dataset.level, slider: box.querySelector('.level'), input: box.querySelector('input'), steps: box.querySelector('.steps'),
+    value: 0, held: false
+  }));
+  let timer = null;
+  let sets = 0;
+
+  const send = createSender(async fields => {
+    sets++;
+    try {
+      // While more is waiting to go out, the answer is already old news.
+      show(await mac.ask('levels', fields), Object.keys(fields));
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  function draw(level, value) {
+    level.value = value;
+    level.slider.style.setProperty('--value', value);
+    level.input.value = Math.round(value * 100);
+    level.input.setAttribute('aria-valuetext', `${Math.round(value * 100)}%`);
+  }
+
+  function show(answer, justSet = []) {
+    for (const level of levels) {
+      const value = answer[level.name];
+      const known = typeof value === 'number';
+      level.slider.hidden = !known;
+      level.steps.hidden = known;
+      if (known && !level.held && !justSet.includes(level.name)) draw(level, value);
+    }
+    const muted = answer.muted === true;
+    mute.setAttribute('aria-pressed', String(muted));
+    levels[0].slider.classList.toggle('muted', muted);
+  }
+
+  async function look() {
+    clearTimeout(timer);
+    if (!mac.can('levels') || !isOpen()) return;
+    if (document.visibilityState === 'visible' && !levels.some(level => level.held)) {
+      const before = sets;
+      // An answer from before the finger moved a slider would pull it back.
+      await mac.ask('levels', { quiet: true }).then(answer => before === sets && !levels.some(level => level.held) && show(answer), () => {});
+    }
+    clearTimeout(timer);
+    if (isOpen()) timer = setTimeout(look, LOOK_MS);
+  }
+
+  for (const level of levels) {
+    const { slider, input, name } = level;
+    const set = value => {
+      draw(level, value);
+      send({ [name]: +value.toFixed(3) });
+    };
+    let start = null;
+    slider.addEventListener('pointerdown', event => {
+      if (event.button > 0) return;
+      slider.setPointerCapture(event.pointerId);
+      start = { id: event.pointerId, x: event.clientX, value: level.value };
+      level.held = true;
+    });
+    slider.addEventListener('pointermove', event => {
+      if (event.pointerId !== start?.id) return;
+      const value = dragged(start.value, event.clientX - start.x, slider.clientWidth);
+      if (value !== level.value) set(value);
+    });
+    for (const type of ['pointerup', 'pointercancel']) {
+      slider.addEventListener(type, event => {
+        if (event.pointerId !== start?.id) return;
+        start = null;
+        level.held = false;
+      });
+    }
+    // VoiceOver and a keyboard move the real slider under the drawn one.
+    input.addEventListener('input', () => set(input.value / 100));
+    input.step = KEY_STEP * 100;
+  }
+
+  mac.onChange(() => {
+    if (mac.can('levels')) look();
+    else show({});
+  });
+
+  return {
+    /** The panel has just opened. */
+    look,
+    /** Returns true if it took care of the Mute button. */
+    toggleMute() {
+      if (!mac.can('levels') || levels[0].slider.hidden) return false;
+      const muted = mute.getAttribute('aria-pressed') !== 'true';
+      mute.setAttribute('aria-pressed', String(muted));
+      levels[0].slider.classList.toggle('muted', muted);
+      send({ muted });
+      return true;
+    }
+  };
+}

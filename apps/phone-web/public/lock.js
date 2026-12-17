@@ -18,8 +18,9 @@ export function createLock({ button, toast }) {
   const supported = !!(window.PublicKeyCredential && navigator.credentials?.create);
 
   function render() {
-    button.hidden = !supported;
-    button.setAttribute('aria-checked', String(!!credential));
+    button.closest('label').hidden = !supported;
+    document.querySelector('#lock-note').hidden = !supported;
+    button.checked = !!credential;
   }
 
   async function verify() {
@@ -74,11 +75,13 @@ export function createLock({ button, toast }) {
   }
 
   // iPhone can take several seconds to show its sheet, and asking again meanwhile would cancel the first request.
-  button.addEventListener('click', async () => {
-    if (button.getAttribute('aria-busy') === 'true') return;
+  // The switch moves with the finger, then shows how it turned out.
+  button.addEventListener('change', async () => {
+    if (button.getAttribute('aria-busy') === 'true') return render();
     button.setAttribute('aria-busy', 'true');
     await (credential ? turnOff() : turnOn());
     button.removeAttribute('aria-busy');
+    render();
   });
   render();
 
