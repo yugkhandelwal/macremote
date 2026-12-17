@@ -175,6 +175,12 @@ So there is less to load, but no real gain in time.
 
 **Needs a real iPhone:** 10 minutes of use for heat and battery, the feel of every gesture, and frames during motion.
 
+### Refinement after phase 5
+
+The panel became a control centre on a four-column grid, with upright sliders and round buttons; Settings and Lock joined the pages, and Disconnect has its own place. The key bar lies on the picture's black, with drawn symbols. New greys, no outlines, one picture column in every list, and the panel's parts come forward one after another when it opens.
+
+Measured as in phase 5: no late frames, time to picture 1945 ms (was 1927), first paint 680 ms (was 644), 89 KB before the picture (was 88). The panel is 524 of 844 points.
+
 ## Risks
 
 - A shorter key bar hides keys people are used to. It opens expanded for existing users, with one hint.

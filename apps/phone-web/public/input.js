@@ -605,8 +605,10 @@ export function createControls({
       sendKey(button.dataset.key);
     } else if (button === modeButton) {
       trackpad = !trackpad;
-      modeButton.textContent = trackpad ? 'Trackpad' : 'Touch';
-      modeButton.setAttribute('aria-label', `Pointer mode: ${modeButton.textContent}`);
+      const name = trackpad ? 'Trackpad' : 'Touch';
+      modeButton.querySelector('.name').textContent = name;
+      modeButton.querySelector('use').setAttribute('href', trackpad ? '#i-cursor' : '#i-hand');
+      modeButton.setAttribute('aria-label', `Pointer mode: ${name}`);
       onPointer(trackpad);
     } else if (button.dataset.action === 'fn') {
       const on = button.getAttribute('aria-pressed') !== 'true';

@@ -66,7 +66,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
     sheet.moved(1, false);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     element.animate({ transform: [`translateY(${before - element.getBoundingClientRect().top}px)`, 'none'] },
-      { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+      { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
   }
 
   function pull(y) {
@@ -247,6 +247,7 @@ export function createSheet(element, { backdrop = document.querySelector('#menu-
   };
 
   element.tabIndex = -1;
+  if (isPage) element.addEventListener('scroll', () => element.classList.toggle('scrolled', element.scrollTop > 2), { passive: true });
   if (!isPage) backdrop?.addEventListener('click', () => [...open].at(-1)?.close());
   element.querySelector('[data-back]')?.addEventListener('click', () => sheet.back());
 

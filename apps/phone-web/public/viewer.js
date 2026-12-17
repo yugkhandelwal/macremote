@@ -250,7 +250,7 @@ function setAllKeys(all, { still = false } = {}) {
   localStorage.setItem('bar', all ? 'all' : 'few');
   // The page takes its new shape at once; the bar and the picture then travel there from where they were.
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const motion = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+  const motion = { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
   if (matchMedia('(orientation: landscape)').matches) {
     const wider = toolbar.offsetWidth - beforeWidth;
     if (wider > 0) toolbar.animate({ transform: [`translateX(${wider}px)`, 'none'] }, motion);

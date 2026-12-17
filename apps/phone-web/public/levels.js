@@ -4,9 +4,9 @@
 const LOOK_MS = 2000;
 const KEY_STEP = 1 / 16; // as the keys on a Mac
 
-/** Where a slider goes when a finger has moved `pixels` along a track `width` wide. It never jumps to the finger. */
-export function dragged(from, pixels, width) {
-  return Math.min(1, Math.max(0, from + pixels / Math.max(1, width)));
+/** Where a slider goes when a finger has moved `pixels` along a track `length` long. It never jumps to the finger. */
+export function dragged(from, pixels, length) {
+  return Math.min(1, Math.max(0, from + pixels / Math.max(1, length)));
 }
 
 /** Sends only the newest value, and the next one once the last was answered, so a slow network never builds a queue. */
@@ -32,8 +32,15 @@ export function createLevels({ mac, toast, isOpen }) {
     box, name: box.dataset.level, slider: box.querySelector('.level'), input: box.querySelector('input'), steps: box.querySelector('.steps'),
     value: 0, held: false
   }));
+  const volume = levels.find(level => level.name === 'volume');
   let timer = null;
   let sets = 0;
+
+  function showMuted(muted) {
+    mute.setAttribute('aria-pressed', String(muted));
+    volume.slider.classList.toggle('muted', muted);
+    volume.slider.querySelector('use').setAttribute('href', muted ? '#i-muted' : '#i-volume');
+  }
 
   const send = createSender(async fields => {
     sets++;
@@ -60,9 +67,7 @@ export function createLevels({ mac, toast, isOpen }) {
       level.steps.hidden = known;
       if (known && !level.held && !justSet.includes(level.name)) draw(level, value);
     }
-    const muted = answer.muted === true;
-    mute.setAttribute('aria-pressed', String(muted));
-    levels[0].slider.classList.toggle('muted', muted);
+    showMuted(answer.muted === true);
   }
 
   async function look() {
@@ -87,12 +92,13 @@ export function createLevels({ mac, toast, isOpen }) {
     slider.addEventListener('pointerdown', event => {
       if (event.button > 0) return;
       slider.setPointerCapture(event.pointerId);
-      start = { id: event.pointerId, x: event.clientX, value: level.value };
+      start = { id: event.pointerId, y: event.clientY, value: level.value };
       level.held = true;
+      slider.classList.add('held');
     });
     slider.addEventListener('pointermove', event => {
       if (event.pointerId !== start?.id) return;
-      const value = dragged(start.value, event.clientX - start.x, slider.clientWidth);
+      const value = dragged(start.value, start.y - event.clientY, slider.clientHeight);
       if (value !== level.value) set(value);
     });
     for (const type of ['pointerup', 'pointercancel']) {
@@ -100,6 +106,7 @@ export function createLevels({ mac, toast, isOpen }) {
         if (event.pointerId !== start?.id) return;
         start = null;
         level.held = false;
+        slider.classList.remove('held');
       });
     }
     // VoiceOver and a keyboard move the real slider under the drawn one.
@@ -117,10 +124,9 @@ export function createLevels({ mac, toast, isOpen }) {
     look,
     /** Returns true if it took care of the Mute button. */
     toggleMute() {
-      if (!mac.can('levels') || levels[0].slider.hidden) return false;
+      if (!mac.can('levels') || volume.slider.hidden) return false;
       const muted = mute.getAttribute('aria-pressed') !== 'true';
-      mute.setAttribute('aria-pressed', String(muted));
-      levels[0].slider.classList.toggle('muted', muted);
+      showMuted(muted);
       send({ muted });
       return true;
     }
