@@ -7,7 +7,7 @@ import { createLock } from '/lock.js';
 import { openRoom } from '/relay.js';
 import { scanPairingCode } from '/scan.js';
 import { createScreens } from '/screens.js';
-import { createAutoQuality, createDetail, isLocalRoute } from '/quality.js';
+import { createAutoQuality, createDetail, isLocalRoute, pictureDetail } from '/quality.js';
 import { createMac } from '/mac.js';
 import { createLevels } from '/levels.js';
 import { createLater } from '/later.js';
@@ -106,9 +106,8 @@ let viewOnly = false;
 let viewOnlyReason = 'View only';
 let inputChannel = null;
 // Sharp sends as many pixels as this phone can show, and all the Mac has once zoomed in. Fast sends a quarter as many as
-// the Mac has, for less delay on slow networks.
-// Automatic picks between them.
-let quality = ['fast', 'sharp'].includes(localStorage.getItem('quality')) ? localStorage.getItem('quality') : 'auto';
+// the Mac has, for less delay on slow networks. Automatic picks between them. Full always sends every pixel.
+let quality = ['fast', 'sharp', 'full'].includes(localStorage.getItem('quality')) ? localStorage.getItem('quality') : 'auto';
 let auto = createAutoQuality();
 const qualityNow = document.querySelector('#quality-now');
 
@@ -130,9 +129,8 @@ video.addEventListener('resize', detail.look);
 addEventListener('resize', detail.look);
 
 function sendQuality() {
-  const sharp = quality === 'auto' ? auto.sharp : quality === 'sharp';
   // A Mac from before `full` takes it for `sharp`, which was every pixel then.
-  if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: !sharp ? 'fast' : detail.full ? 'full' : 'sharp' }));
+  if (inputChannel?.readyState === 'open') inputChannel.send(JSON.stringify({ t: 'quality', v: pictureDetail(quality, { autoSharp: auto.sharp, zoomedIn: detail.full }) }));
 }
 
 for (const choice of qualityChoices) {

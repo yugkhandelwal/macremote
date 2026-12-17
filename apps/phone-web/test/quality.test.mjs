@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAutoQuality, createDetail, isLocalRoute } from '../public/quality.js';
+import { createAutoQuality, createDetail, isLocalRoute, pictureDetail } from '../public/quality.js';
 
 const GOOD = { lost: 0, rttMs: 20, frozenMs: 0 };
 const BAD = { lost: 0.1, rttMs: 20, frozenMs: 0 };
@@ -74,4 +74,14 @@ test('a home network is recognised even when the phone hides its address', () =>
   assert.equal(isLocalRoute(at('srflx', '203.0.113.5'), at('prflx', '')), false);
   assert.equal(isLocalRoute(at('relay', '10.0.0.1'), at('host', '')), false);
   assert.equal(isLocalRoute(undefined, undefined), false);
+});
+
+test('Full always asks for every pixel; the others only when zoomed in', () => {
+  for (const autoSharp of [true, false]) for (const zoomedIn of [true, false]) {
+    const now = { autoSharp, zoomedIn };
+    assert.equal(pictureDetail('full', now), 'full');
+    assert.equal(pictureDetail('fast', now), 'fast');
+    assert.equal(pictureDetail('sharp', now), zoomedIn ? 'full' : 'sharp');
+    assert.equal(pictureDetail('auto', now), !autoSharp ? 'fast' : zoomedIn ? 'full' : 'sharp');
+  }
 });

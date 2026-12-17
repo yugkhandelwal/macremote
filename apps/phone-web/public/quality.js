@@ -73,6 +73,13 @@ export function createDetail({ needed, onChange }) {
   };
 }
 
+/** What to ask the Mac for: `fast`, `sharp`, or `full` for every pixel. `choice` is what the person picked. */
+export function pictureDetail(choice, { autoSharp, zoomedIn }) {
+  if (choice === 'full') return 'full';
+  const sharp = choice === 'auto' ? autoSharp : choice === 'sharp';
+  return !sharp ? 'fast' : zoomedIn ? 'full' : 'sharp';
+}
+
 const parsed = address => {
   const plain = String(address ?? '').replace(/^\[|\]$/g, '').toLowerCase();
   return { plain, six: plain.includes(':') };
