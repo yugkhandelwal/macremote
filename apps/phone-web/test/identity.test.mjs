@@ -38,3 +38,15 @@ test('pairing code matches the Mac and depends on the phone key', async () => {
 test('hello text binds the Mac, phone, nonce and time', () => {
   assert.equal(signed.hello('mac', 'phone', 'nonce', 42), 'macremote-hello\nmac\nphone\nnonce\n42');
 });
+
+test('the TURN list is signed with the offer, as the Mac signs it', async () => {
+  // Must equal Signed.offerWithIce on the Mac (tools/test-mac.sh checks the same string).
+  assert.equal(signed.offerWithIce('mac', 'p', 'm', '[{"urls":["turn:x"]}]', 'v=0\r\n'),
+    'macremote-offer-ice\nmac\np\nm\n[{"urls":["turn:x"]}]\nv=0\r\n');
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  const macKey = base64url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
+  const text = signed.offerWithIce('mac', 'p', 'm', '[{"urls":["turn:good"]}]', 'v=0');
+  const sig = base64url(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(text))));
+  assert.equal(await verify(macKey, text, sig), true);
+  assert.equal(await verify(macKey, text.replace('turn:good', 'turn:evil'), sig), false);
+});

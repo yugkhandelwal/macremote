@@ -798,7 +798,7 @@ async function session(pairing) {
     }
 
     viewOnly = false;
-    connection = peer = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...turnServers(offer.ice)] });
+    connection = peer = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...await signedTurnServers(pairing, phoneNonce, offer)] });
     connection.ondatachannel = ({ channel }) => {
       if (channel.label === 'files') {
         filesChannel = channel;
@@ -866,7 +866,19 @@ function noteEnd(message) {
   else if (message.reason === 'no-display') throw new Trouble(NO_DISPLAY);
 }
 
-/** TURN servers the Mac passed on in its signed offer, if its relay has them. */
+/**
+ * TURN servers the Mac passed on, only if its signature covers them. The plain `ice` list from Macs before 0.9.4 isn't
+ * signed, so it's left out: the connection then tries the direct routes and the public STUN server only.
+ */
+async function signedTurnServers(pairing, phoneNonce, offer) {
+  if (typeof offer.iceText !== 'string' || typeof offer.iceSig !== 'string' || offer.iceText.includes('\n')) return [];
+  if (!await verify(pairing.macKey, signed.offerWithIce(pairing.macId, phoneNonce, offer.nonce, offer.iceText, offer.sdp), offer.iceSig)) {
+    return [];
+  }
+  try { return turnServers(JSON.parse(offer.iceText)); } catch { return []; }
+}
+
+/** Keeps well-formed STUN and TURN entries. */
 function turnServers(list) {
   if (!Array.isArray(list)) return [];
   return list.flatMap(server => {
