@@ -603,3 +603,11 @@ kbd, .kc {
   [data-unfold] > .wrap, .demo__device { transform: none; }
   .js h2.flip .w { transform: none; opacity: 1; }
 }
+
+/* More phone screens, below the demo */
+.gallery { margin: clamp(56px, 7vw, 96px) auto 0; max-width: 1040px; }
+.gallery ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+.gallery img { width: 100%; height: auto; border-radius: 26px; box-shadow: 0 0 0 6px #000, 0 0 0 7.5px #2c2d31; }
+.gallery li > span { display: block; margin-top: 16px; text-align: center; font-weight: 700; color: #d4d6db; }
+.gallery figcaption { margin-top: 28px; text-align: center; color: var(--muted); font-size: 0.9375rem; }
+@media (max-width: 760px) { .gallery ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }

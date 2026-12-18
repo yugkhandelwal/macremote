@@ -32,7 +32,8 @@ A native Mac app, a Home Screen web app, and a free relay on Cloudflare: no subs
 | **Move files** | Browse folders you share, download to the phone (Save to Files or Photos), and upload from it. Previews show in the list, and a transfer cut off by a lost connection continues where it stopped. |
 | **Phone View** | The buttons, lists and fields of the window in front, redrawn at phone size, so you don't have to zoom. |
 | **Tell Me When** | Mark part of the screen and put the phone away. It gets a notification when that part changes, or stops changing. |
-| **Privacy Curtain** | Cover the Mac's own display while you work from the phone. The Mac locks when you disconnect. |
+| **Picture sharpness** | Automatic follows the network. Sharp sends what the phone can show and every pixel when you zoom in, Full always sends every pixel, and Fast trades detail for less delay on mobile data. |
+| **Hide Screen** | Cover the Mac's own display while you work from the phone (Privacy Curtain). The Mac locks when you disconnect. |
 | **Open and run** | All your Mac's apps in a drawer, like on a phone: recent ones first, then A to Z, with search. Run a Shortcut or lock the Mac in one tap, and hear the Mac's sound on the phone. |
 | **Use it from anywhere** | Home Wi-Fi or mobile data. The Mac connects out to your relay, so there's nothing to open on your router. |
 | **Stay in control** | Only phones you pair and approve can connect, as **view only** or with **control**. Sessions end after a period without use, and an activity log records every connection. |
@@ -54,6 +55,15 @@ The phone app is a web page you add to your Home Screen, so there's no App Store
 - **Key bar:** Type opens the keyboard. Trackpad switches between moving the pointer and tapping where you point. Modifier keys stay pressed for the next key or click.
 - **Reconnects by itself:** when you switch from Wi-Fi to mobile data, or come back to the app.
 - **Updates itself:** the app reloads when a new version of the phone page is deployed.
+
+<p align="center">
+  <img src="docs/images/phone-tour-more.png" width="820" alt="Four more iPhone screens: Open and Run with the Mac's apps, Phone View of a Finder window, Tell Me When with part of the screen marked, and Display with the sharpness choices">
+</p>
+
+- **Open & Run:** the Mac's apps in a drawer, recent and open ones first, then A to Z, plus your Shortcuts.
+- **Phone View:** the window in front, its buttons, lists and switches redrawn at phone size. Switches use the iPhone's own switch, with its haptic tick.
+- **Tell Me When:** mark part of the screen, choose *It changes* or *It stops changing*, and put the phone away.
+- **Display:** pick a display or a single window, and how sharp the picture should be.
 
 ## The Mac app
 
@@ -82,6 +92,15 @@ On first launch, a setup assistant gets every permission working before the main
 
 Steps: Welcome → Screen Recording → Control (Accessibility, with a live test) → Relay address → Pair your iPhone → Ready (Open at Login).
 
+## How you use it
+
+1. **Install once.** Drag MacRemote into Applications and open it. The setup assistant gets Screen Recording and Accessibility working, checks your relay address and shows a pairing code.
+2. **Add the phone app.** On the iPhone, open the relay address in Safari and tap **Share › Add to Home Screen**.
+3. **Pair.** Open MacRemote on the phone, tap **Scan Pairing Code** and point it at the Mac. Both screens show the same six digits; on the Mac, choose **Allow Control** or **View Only**. The code works once and expires after 5 minutes.
+4. **Connect.** From then on, opening the phone app connects by itself, at home or on mobile data. The Mac shows who is connected and for how long, and a banner while the session runs.
+5. **Use it.** Drag to move the pointer and tap to click, open the keyboard with **Type**, and turn the phone sideways for the full picture. Everything else is in the **•••** control panel: Copy and Paste, sound, Hide Screen, the app drawer, Files, Phone View, Tell Me When, Display and Lock Mac.
+6. **End it.** Tap **Disconnect**, close the app, or press ⌃⌥⌘D on the Mac. Sessions also end after 30 minutes without use, and the activity log records each one.
+
 ## How it works
 
 ```mermaid
@@ -91,12 +110,13 @@ flowchart LR
     mac["Mac<br/>MacRemote app"]
     mac -- "stays connected, signed in with its own key" --> relay
     phone -- "signed hello" --> relay
-    relay -- "passes the signed offer and answer" --> phone
+    relay -- "passes the signed offer, TURN servers and answer" --> phone
     phone <== "encrypted WebRTC: screen, input, clipboard, files" ==> mac
 ```
 
 - **Pairing** happens once, by scanning a QR code on the Mac. The phone and the Mac exchange P-256 keys. After that, every session is signed by both sides, so a relay can't pretend to be either one.
-- **The relay** only introduces the two devices. It never sees the picture, your typing, the clipboard or files: those flow directly between the phone and the Mac, encrypted by WebRTC.
+- **The relay** only introduces the two devices, and serves the phone app. The TURN servers it hands out are signed by the Mac before the phone uses them, so nothing in between can swap them.
+- **The connection:** the relay never sees the picture, your typing, the clipboard or files: those flow directly between the phone and the Mac, encrypted by WebRTC.
 - **The Mac** captures with ScreenCaptureKit, encodes with the hardware H.264 encoder, and applies input through macOS Accessibility.
 
 More detail: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [protocol](packages/protocol/README.md).
@@ -170,8 +190,8 @@ For development, open `apps/mac-agent/MacRemote/MacRemote.xcodeproj` and run the
 Tests and checks:
 
 ```sh
-tools/test-mac.sh                     # shared-folder path safety (33 checks)
-npm test --prefix apps/phone-web      # pairing signatures, QR parsing, file chunks
+tools/test-mac.sh                     # file safety, signatures, push, updater and more (67 checks)
+npm test --prefix apps/phone-web      # signatures, QR parsing, file chunks, input and more (52 tests)
 npm test --prefix services/signaling  # relay
 tools/install.sh --check              # Release build and signature checks, installs nothing
 ```
@@ -197,6 +217,7 @@ Before calling a build done, go through [docs/release-checklist.md](docs/release
 - File access is limited to shared folders. Names like `..`, hidden files, and links that lead outside the folder are refused.
 - Tell Me When notifications go from the Mac through your phone's own push service (Apple's, on an iPhone), encrypted so only your phone can read them. They never say what was on the screen.
 - Updates inside the app come from this repository's releases, and install only if they're signed with the same certificate as the app you have.
+- The relay serves the phone app, so whoever can deploy to its Cloudflare account could change it. If you run your own, protect that account with two-factor sign-in; see [SECURITY.md](SECURITY.md).
 - Nothing is recorded but connection and transfer events. The activity log never holds screen content, typing, clipboard text or file contents.
 
 Questions and fixes: [docs/troubleshooting.md](docs/troubleshooting.md).
