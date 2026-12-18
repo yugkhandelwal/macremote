@@ -75,10 +75,12 @@ export function createView({ mac }) {
     reading = true;
     try {
       // Someone typing here would lose their place if the fields were redrawn.
-      const typing = box.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+      const typing = box.contains(document.activeElement) && document.activeElement.matches('input:not([switch]), textarea');
       if (document.visibilityState === 'visible' && !(quiet && typing)) {
         const view = await mac.ask('view', { quiet, ...(generation !== null && { g: generation }) });
         if (sheet.isOpen && !view.same) draw(view);
+        // A switch moves with the finger. If nothing changed on the Mac, it goes back.
+        else if (!pressing) for (const input of box.querySelectorAll('input[switch]')) input.checked = input.defaultChecked;
       }
       failure = '';
     } catch (error) {
@@ -129,7 +131,8 @@ export function createView({ mac }) {
   function row(item) {
     const line = document.createElement('li');
     const isKey = !['row', 'toggle'].includes(item.k);
-    const control = element('button', '', isKey ? 'entry press' : 'entry');
+    const isToggle = item.k === 'toggle';
+    const control = element(isToggle ? 'label' : 'button', '', isKey ? 'entry press' : 'entry');
     // A row is named by its first piece of text; the rest are details such as a date or size.
     const [name, ...details] = item.k === 'row' ? item.n.split(' · ') : [item.n];
     control.append(element('span', name, 'name'));
@@ -137,13 +140,19 @@ export function createView({ mac }) {
     if (details.length) control.append(element('span', details.join(' · '), 'detail'));
     if (item.k === 'menu' || item.k === 'link') control.append(icon('chevron'));
     if (item.k === 'link') control.setAttribute('role', 'link');
-    if (item.k === 'toggle') {
-      control.setAttribute('role', 'switch');
-      control.setAttribute('aria-checked', String(!!item.on));
-      const knob = element('span', '', 'switch');
-      knob.setAttribute('aria-hidden', 'true');
-      control.append(knob);
-    } else if (item.k === 'row' || item.k === 'choice') {
+    if (isToggle) {
+      // The phone's own switch: the only control an iPhone gives a haptic tick in a web page.
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      input.defaultChecked = !!item.on;
+      input.disabled = !!item.off;
+      input.addEventListener('change', () => act(item, input));
+      control.append(input);
+      line.append(control);
+      return line;
+    }
+    if (item.k === 'row' || item.k === 'choice') {
       control.setAttribute('aria-pressed', String(!!item.on));
     }
     control.disabled = !!item.off;

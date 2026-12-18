@@ -418,14 +418,7 @@ button.quiet { background: var(--inset); color: var(--ink); }
 .menu-group .state { flex: 0 20 auto; overflow: hidden; max-width: 45%; color: var(--ink-secondary); font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .menu-group button:focus-visible { outline-offset: -3px; }
 
-/* An iPhone-style switch: position as well as colour. */
-.switch { flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px; background: var(--track); transition: background-color var(--quick) var(--ease-snappy); }
-.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF; box-shadow: 0 2px 5px rgb(11 13 18 / 25%); transition: transform 240ms var(--ease-snappy); }
-[aria-checked="true"] .switch { background: var(--action-fill); }
-[aria-busy="true"] .switch { animation: breathe 0.8s ease-in-out infinite alternate; }
-[aria-checked="true"] .switch::after { transform: translateX(20px); }
-
-/* Settings use the phone's own switches where it has them (they tick under the finger); elsewhere, the one above. */
+/* The phone's own switches where it has them (they tick under the finger); elsewhere, one drawn like an iPhone's. */
 input[switch] { flex: none; margin: 0; accent-color: var(--action-fill); }
 .no-switch input[switch] { -webkit-appearance: none; appearance: none; position: relative; width: 50px; height: 30px; border-radius: 15px; background: var(--track); transition: background-color var(--quick) var(--ease-snappy); }
 .no-switch input[switch]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF; box-shadow: 0 2px 5px rgb(11 13 18 / 25%); transition: transform 240ms var(--ease-snappy); }
@@ -609,7 +602,7 @@ button[aria-busy="true"] > .disc { animation: breathe 0.8s ease-in-out infinite 
   animation: spin 0.9s linear infinite, fade 150ms 150ms backwards;
 }
 .entry[aria-busy="true"]::after { grid-area: end; }
-.entry[aria-busy="true"] > .icon:last-child:not(:first-child), .entry[aria-busy="true"] > .switch { visibility: hidden; }
+.entry[aria-busy="true"] > .icon:last-child:not(:first-child) { visibility: hidden; }
 .keys-row button { position: relative; }
 .keys-row [aria-busy="true"]::after { position: absolute; right: 12px; top: calc(50% - 9px); }
 .pill[aria-busy="true"] { color: transparent; }
@@ -721,7 +714,7 @@ button[aria-busy="true"] > .disc { animation: breathe 0.8s ease-in-out infinite 
   #toast.leaving { transform: translateX(-50%); }
   .spinner { animation-duration: 2.4s; }
   #panel[data-state="connecting"] #art .pulse { animation: none; stroke-dasharray: none; }
-  button, #topbar, .switch, .switch::after, .segments::before, .dots i, #all-keys .icon, input[switch], input[switch]::after { transition-duration: 1ms; }
+  button, #topbar, .segments::before, .dots i, #all-keys .icon, input[switch], input[switch]::after { transition-duration: 1ms; }
   button:active { transform: none; }
   .ripple { display: none; }
 }
