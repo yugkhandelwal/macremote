@@ -13,14 +13,16 @@ Phone browser ↔ signaling service; phone ↔ WebRTC peer; Mac agent ↔ macOS 
 | Threat | Control before internet use |
 | --- | --- |
 | Unpaired device requests a session | One-time QR pairing challenge, explicit Mac approval, stored device public keys. |
-| Signaling server substitutes peer/SDP | Authenticate messages and bind the WebRTC DTLS fingerprint to the paired peer identity. |
+| Signaling server substitutes peer/SDP | Done: the Mac signs its offer and the phone its answer, both bound to fresh nonces, and the SDP carries the DTLS fingerprints. From 0.9.4 the Mac also signs the TURN servers it passes on, and the phone uses only signed ones. |
+| Signaling server serves altered phone code | Not preventable in the protocol: the relay serves the phone page and its saved copy updates from it. Keep the Cloudflare account behind two-factor sign-in, use deploy tokens limited to this Worker, and keep them out of the repository. |
+| Someone who knows a Mac's ID fills its room | Accepted: each address keeps at most 2 connections and a full room closes its oldest, so a few addresses can keep pushing a paired phone off. They can't connect or see anything. The Mac ID is in the pairing link, so don't share pairing codes. |
 | Replay or brute-force pairing | Short token lifetime, single use, rate limits, nonces, rejection logs. |
 | Lost phone retains access | Local revocation, session termination, key rotation procedure. |
 | Remote path escapes allowed folders | Done in Phase 5: owner-chosen folders only; the phone sends a folder id and single names, never a path; `..`, hidden names, separators and control characters are refused; links are followed and the result must stay inside the folder (`tools/test-mac.sh`). |
 | Secrets leak through source/CI/logs | Root ignore rules, no secrets in repo, masked CI secrets, logs without sensitive payloads. |
 | Public unauthenticated Phase 0 server | Bind to `127.0.0.1` only, refuse non-loopback host. Do not deploy it. |
 
-From Phase 3 the phone page and relay are served over HTTPS from Cloudflare, replacing the Phase 1 Wi-Fi server. Devices pair with signed keys (ADR 0003): the relay cannot join a session, read the video, or approve a phone, but it can block or delay connections and sees connection metadata such as IP addresses. A lost phone is removed with **Remove** on the Mac. Anyone holding an unlocked paired phone can connect while remote access is on.
+From Phase 3 the phone page and relay are served over HTTPS from Cloudflare, replacing the Phase 1 Wi-Fi server. Devices pair with signed keys (ADR 0003): the relay's messages cannot join a session, read the video, or approve a phone, but it can block or delay connections and sees connection metadata such as IP addresses. The TURN servers the Mac gets from the relay are signed by the Mac when passed to the phone, so nothing between can swap them for its own. A relay that hands out its own TURN servers to the Mac in the first place could carry the traffic, still encrypted end to end, and learn only its timing and size. The one thing the relay can do that its messages can't is change the phone page it serves, which is why its Cloudflare account must be protected like a key. A lost phone is removed with **Remove** on the Mac. Anyone holding an unlocked paired phone can connect while remote access is on.
 
 From Phase 2 an approved phone can click and type as the owner. Control needs a separate **Allow Control** choice and the macOS Accessibility grant. Input exists only for the live connection and is released when it ends, and messages are size- and rate-limited. Anyone who gets control can do anything the signed-in user can, so approve only your own phone.
 

@@ -11,6 +11,7 @@ export const signed = {
   pairCode: (macId, phoneKey) => `macremote-code\n${macId}\n${phoneKey}`,
   hello: (macId, phoneKey, nonce, time) => `macremote-hello\n${macId}\n${phoneKey}\n${nonce}\n${time}`,
   offer: (macId, phoneNonce, macNonce, sdp) => `macremote-offer\n${macId}\n${phoneNonce}\n${macNonce}\n${sdp}`,
+  offerWithIce: (macId, phoneNonce, macNonce, ice, sdp) => `macremote-offer-ice\n${macId}\n${phoneNonce}\n${macNonce}\n${ice}\n${sdp}`,
   answer: (macId, macNonce, phoneNonce, sdp) => `macremote-answer\n${macId}\n${macNonce}\n${phoneNonce}\n${sdp}`
 };
 

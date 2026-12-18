@@ -18,6 +18,8 @@ npx wrangler logout   # optional; deploying again needs a new login
 
 Wrangler prints the relay address, such as `https://macremote.<your-subdomain>.workers.dev`. That address is both the relay the Mac connects to and the page your iPhone opens. Keep it to yourself. Only paired phones can connect, but there's no reason to publish it.
 
+The relay also serves the phone app, and phones update themselves from it, so guard the Cloudflare account like a key: turn on two-factor sign-in, and if you deploy from a script or CI, use an API token limited to Workers on this account rather than a global key.
+
 ### Optional: a fallback for strict networks
 
 Some office, school and hotel networks block direct connections, so the phone can't connect there. Cloudflare's TURN service passes the (still encrypted) picture along in that case.

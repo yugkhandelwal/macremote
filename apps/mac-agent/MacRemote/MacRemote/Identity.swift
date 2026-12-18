@@ -32,6 +32,11 @@ enum Signed {
     static func offer(_ macId: String, phoneNonce: String, macNonce: String, sdp: String) -> String {
         "macremote-offer\n\(macId)\n\(phoneNonce)\n\(macNonce)\n\(sdp)"
     }
+    /// The offer together with the TURN servers it hands the phone, so nobody between can swap them.
+    /// `ice` is single-line JSON; the SDP comes last because it has line breaks of its own.
+    static func offerWithIce(_ macId: String, phoneNonce: String, macNonce: String, ice: String, sdp: String) -> String {
+        "macremote-offer-ice\n\(macId)\n\(phoneNonce)\n\(macNonce)\n\(ice)\n\(sdp)"
+    }
     static func answer(_ macId: String, macNonce: String, phoneNonce: String, sdp: String) -> String {
         "macremote-answer\n\(macId)\n\(macNonce)\n\(phoneNonce)\n\(sdp)"
     }

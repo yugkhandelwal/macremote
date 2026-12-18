@@ -33,6 +33,8 @@ let folder = try! folders.add(shared)
 for bad in ["", ".", "..", ".env", "a/b", "a:b", "x\0y", "line\nbreak", String(repeating: "a", count: 256)] {
     check(!SharedFolders.isAllowedName(bad), "rejects name \(bad.debugDescription.prefix(20))")
 }
+check(Signed.offerWithIce("mac", phoneNonce: "p", macNonce: "m", ice: #"[{"urls":["turn:x"]}]"#, sdp: "v=0\r\n")
+      == "macremote-offer-ice\nmac\np\nm\n[{\"urls\":[\"turn:x\"]}]\nv=0\r\n", "signs the TURN list as the phone checks it")
 check(SharedFolders.isAllowedName("Report 2026 (final).pdf"), "accepts an ordinary name")
 
 // Resolving

@@ -787,7 +787,15 @@ final class RemoteController {
             "t": "offer", "sdp": offer.sdp, "nonce": macNonce,
             "sig": try identity.sign(Signed.offer(identity.macId, phoneNonce: phoneNonce, macNonce: macNonce, sdp: offer.sdp))
         ]
-        if !iceServers.isEmpty { offerMessage["ice"] = iceServers }
+        if !iceServers.isEmpty {
+            // Older phone pages read `ice`; newer ones take only `iceText`, covered by `iceSig`.
+            offerMessage["ice"] = iceServers
+            if let data = try? JSONSerialization.data(withJSONObject: iceServers), let iceText = String(data: data, encoding: .utf8) {
+                offerMessage["iceText"] = iceText
+                offerMessage["iceSig"] = try identity.sign(
+                    Signed.offerWithIce(identity.macId, phoneNonce: phoneNonce, macNonce: macNonce, ice: iceText, sdp: offer.sdp))
+            }
+        }
         await reply(session.cid, offerMessage)
 
         let answer = try await session.waitForAnswer(timeout: 30)
